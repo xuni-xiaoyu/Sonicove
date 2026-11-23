@@ -32,6 +32,8 @@ struct ArtistHomeSheet: View {
     @State private var artist: Artist?
     @State private var hotSongs: [Song] = []
     @State private var albums: [Album] = []
+    @State private var albumsLoading = false
+    @State private var albumsError: String?
     @State private var loading = true
     @State private var errorMessage: String?
     @State private var searchText = ""
@@ -42,6 +44,11 @@ struct ArtistHomeSheet: View {
         let identity = artistID?.trimmingCharacters(in: .whitespacesAndNewlines)
             ?? artistName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return "\(artistSource.rawValue):\(identity)"
+    }
+
+    /// 专辑专用的缓存键（和专辑详情页共用同一份 ArtistAlbumCache）。
+    private var albumCacheKey: ArtistAlbumCache.ArtistKey {
+        ArtistAlbumCache.ArtistKey(name: artist?.name ?? artistName, id: artistID)
     }
 
     var body: some View {
@@ -257,9 +264,71 @@ struct ArtistHomeSheet: View {
 
     private var albumsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            albumShelf(title: "专辑", albums: studioAlbums)
-            albumShelf(title: "EP 与单曲", albums: epsAndSingles)
+            if albumsLoading && albums.isEmpty {
+                albumSectionTitle("专辑")
+                albumShelfLoadingState
+            } else if let albumsError, albums.isEmpty {
+                albumSectionTitle("专辑")
+                albumShelfErrorState(albumsError)
+            } else if albums.isEmpty {
+                albumSectionTitle("专辑")
+                Text("暂无该歌手的专辑")
+                    .font(SonicoveFont.appFont(13))
+                    .foregroundStyle(Color.sonicoveComment)
+                    .padding(.horizontal, 16)
+            } else {
+                albumShelf(title: "专辑", albums: studioAlbums)
+                albumShelf(title: "EP 与单曲", albums: epsAndSingles)
+            }
         }
+    }
+
+    private func albumSectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(SonicoveFont.appFont(17, .bold))
+            .foregroundStyle(Color.sonicoveLabel)
+            .padding(.horizontal, 16)
+    }
+
+    /// 专辑区骨架：只在没有缓存可渲染时出现，命中缓存时不闪空白。
+    private var albumShelfLoadingState: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 6) {
+                    SonicoveShimmerSkeleton(cornerRadius: 12)
+                        .frame(height: 100)
+                    SonicoveShimmerSkeleton(cornerRadius: 5)
+                        .frame(width: 76, height: 11)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func albumShelfErrorState(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.sonicoveComment)
+            Text(message)
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+            Button {
+                SonicoveHaptics.tap()
+                Task {
+                    let refreshed = await loadArtistAlbums()
+                    if !refreshed.isEmpty { albums = refreshed }
+                }
+            } label: {
+                Text("重试")
+                    .font(SonicoveFont.appFont(12, .semibold))
+                    .foregroundStyle(Color.sonicoveAmber)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
     }
 
     /// 网易云返回的专辑列表同时包含正式专辑、EP 和单曲。
@@ -320,19 +389,26 @@ struct ArtistHomeSheet: View {
     private func load() async {
         let cache = ArtistHomeCache.shared
         let cachedEntry = cache.cached(for: cacheKey)
+        // 二级缓存：专辑列表同步命中时先渲染，重新进入不会闪空白。
+        let cachedAlbums = ArtistAlbumCache.shared.cachedAlbums(for: albumCacheKey, platform: artistSource)
         if let cached = cachedEntry {
             artist = cached.artist ?? artist
             hotSongs = songsCreditedToCurrentArtist(cached.songs)
-            albums = cached.albums
+            albums = cached.albums.isEmpty ? cachedAlbums : cached.albums
             loading = false
             errorMessage = nil
             if cache.isFresh(cached), !SonicoveNetworkStatus.shared.isReachable {
                 return
             }
-        } else {
+        } else if cachedAlbums.isEmpty {
             loading = true
+        } else {
+            // 只有专辑缓存命中也先出页面，歌曲区随后补上。
+            albums = cachedAlbums
+            loading = false
         }
         errorMessage = nil
+        albumsError = nil
         if artistSource == .qq {
             await loadQQArtist()
         } else if artistSource == .kugou {
@@ -352,9 +428,14 @@ struct ArtistHomeSheet: View {
             if albums.isEmpty, !cached.albums.isEmpty {
                 albums = cached.albums
             }
+            if albums.isEmpty, !cachedAlbums.isEmpty {
+                albums = cachedAlbums
+            }
             if artist == nil {
                 artist = cached.artist
             }
+        } else if albums.isEmpty, !cachedAlbums.isEmpty {
+            albums = cachedAlbums
         }
         if !hotSongs.isEmpty || !albums.isEmpty {
             cache.save(artist: artist, songs: hotSongs, albums: albums, for: cacheKey)
@@ -379,7 +460,7 @@ struct ArtistHomeSheet: View {
                 id = Int(first.id.replacingOccurrences(of: "netease-", with: "")) ?? 0
             }
             async let songsTask = (try? NetEaseAPI.shared.artistHotSongs(artistID: id, limit: 300)) ?? []
-            async let albumsTask = (try? NetEaseAPI.shared.artistAlbums(artistID: id)) ?? []
+            async let albumsTask = loadArtistAlbums(idHint: "netease-\(id)")
             let fetchedSongs = await songsTask
             if !fetchedSongs.isEmpty {
                 hotSongs = fetchedSongs
@@ -411,7 +492,7 @@ struct ArtistHomeSheet: View {
 
     /// QQ 歌手：优先用歌手 mid 拉热门歌曲，失败则按歌手名搜索 QQ 歌曲（保证不是网易云数据）
     private func loadQQArtist() async {
-        async let albumsTask = searchedAlbumsForCurrentArtist()
+        async let albumsTask = loadArtistAlbums()
         var mid: String? = nil
         if let artistID, !artistID.hasPrefix("qq-") {
             mid = artistID
@@ -445,7 +526,7 @@ struct ArtistHomeSheet: View {
     /// 酷狗歌手主页优先走作者歌曲接口，再补 `singer/song` 和综合搜索结果，
     /// 避免部分歌手页只停在首批 19 首。
     private func loadKugouArtist() async {
-        async let albumsTask = searchedAlbumsForCurrentArtist()
+        async let albumsTask = loadArtistAlbums()
         let resolvedArtist: Artist?
         if let artistID,
            !artistID.isEmpty,
@@ -537,7 +618,7 @@ struct ArtistHomeSheet: View {
     /// 补充目录没有独立的歌手详情接口时，使用同源歌曲搜索构建歌手页，
     /// 不回退到其它平台，避免来源和封面错位。
     private func loadAdditionalCatalogArtist() async {
-        async let albumsTask = searchedAlbumsForCurrentArtist()
+        async let albumsTask = loadArtistAlbums()
         if artist?.coverURL == nil {
             let candidates: [Artist]
             switch artistSource {
@@ -583,27 +664,32 @@ struct ArtistHomeSheet: View {
         if hotSongs.isEmpty { errorMessage = "未找到歌手「\(artistName)」" }
     }
 
-    private func searchedAlbumsForCurrentArtist() async -> [Album] {
-        let candidates: [Album]
-        switch artistSource {
-        case .qq:
-            candidates = (try? await QQMusicAPI.shared.searchAlbums(keyword: artistName, limit: 60)) ?? []
-        case .kugou:
-            candidates = (try? await KugouMusicAPI.shared.searchAlbums(keyword: artistName, limit: 60)) ?? []
-        case .kuwo:
-            candidates = (try? await AdditionalCatalogSearchAPI.searchKuwoAlbums(keyword: artistName, limit: 60)) ?? []
-        case .migu:
-            candidates = (try? await AdditionalCatalogSearchAPI.searchMiguAlbums(keyword: artistName, limit: 60)) ?? []
-        case .netease:
-            return []
+    /// 专辑列表统一走 ArtistAlbumCache（和专辑详情页共用同一份缓存）：
+    /// 未过期的缓存不再重复请求，拉取失败时沿用旧缓存并把错误交给「专辑」区块展示。
+    private func loadArtistAlbums(idHint: String? = nil) async -> [Album] {
+        let key = ArtistAlbumCache.ArtistKey(
+            name: artist?.name ?? artistName,
+            id: idHint ?? artist?.id ?? artistID
+        )
+        let cached = ArtistAlbumCache.shared.cachedAlbums(for: key, platform: artistSource)
+        albumsLoading = true
+        defer { albumsLoading = false }
+        guard ArtistAlbumCache.shared.needsRefresh(for: key, platform: artistSource) else {
+            albumsError = nil
+            return cached
         }
-        let expected = normalizedArtistName(artistName)
-        guard !expected.isEmpty else { return Array(candidates.prefix(60)) }
-        let matched = candidates.filter { album in
-            let albumArtist = normalizedArtistName(album.artistName)
-            return !albumArtist.isEmpty && (albumArtist.contains(expected) || expected.contains(albumArtist))
+        do {
+            let fetched = try await ArtistAlbumCache.shared.load(for: key, platform: artistSource)
+            albumsError = nil
+            return fetched
+        } catch {
+            albumsError = error.localizedDescription
+            SonicoveLogger.shared.log(
+                "歌手专辑加载失败 artist=\(artistName) error=\(error.localizedDescription)",
+                level: .warn
+            )
+            return cached
         }
-        return Array((matched.isEmpty ? candidates : matched).prefix(60))
     }
 
     private func normalizedArtistName(_ value: String) -> String {
