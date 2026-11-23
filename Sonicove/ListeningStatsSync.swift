@@ -48,31 +48,33 @@ final class ListeningStatsSync: ObservableObject {
         return UserDefaults.standard.bool(forKey: Self.enabledKey)
     }
 
-    @MainActor
     func setEnabled(_ enabled: Bool) {
         UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
         if enabled {
-            Task { _ = await syncNow() }
+            Task { _ = await self.syncNow() }
         } else {
-            statusMessage = sonicoveLocalized("云端同步已关闭", "Cloud sync is off")
+            DispatchQueue.main.async { [weak self] in
+                self?.statusMessage = sonicoveLocalized("云端同步已关闭", "Cloud sync is off")
+            }
         }
     }
 
     // MARK: 生命周期
 
     /// App 启动时注入当前播放器实例。
-    @MainActor
     func attach(player: PlayerManager) {
         self.player = player
     }
 
     /// App 启动时调用一次：监听云端变化 + 首次合并。
-    @MainActor
     func start() {
         guard !started else { return }
         started = true
-        cloudAvailable = FileManager.default.ubiquityIdentityToken != nil
-        guard cloudAvailable else {
+        let available = FileManager.default.ubiquityIdentityToken != nil
+        DispatchQueue.main.async { [weak self] in
+            self?.cloudAvailable = available
+        }
+        guard available else {
             statusMessage = sonicoveLocalized(
                 "未登录 iCloud，统计暂存本机",
                 "iCloud is unavailable; stats stay on this device"
@@ -96,7 +98,6 @@ final class ListeningStatsSync: ObservableObject {
     }
 
     /// 播放过程中调用：延迟合并上传，避免每 15 秒都写一次 iCloud。
-    @MainActor
     func schedulePush() {
         guard isEnabled, cloudAvailable, started else { return }
         scheduledPush?.cancel()
@@ -228,7 +229,7 @@ final class ListeningStatsSync: ObservableObject {
     }
 
     /// 每首歌取两边更大的播放次数。
-    nonisolated static func mergedCounts(local: [String: Int], cloud: [String: Int]) -> [String: Int] {
+    static func mergedCounts(local: [String: Int], cloud: [String: Int]) -> [String: Int] {
         var merged = local
         for (key, value) in cloud where value > (merged[key] ?? 0) {
             merged[key] = value

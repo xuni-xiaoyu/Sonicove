@@ -76,6 +76,21 @@ struct PlaylistSquareView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
                         .padding(.bottom, 10)
+                        .background(alignment: .top) {
+                            // 顶部柔化过渡：向下滚动时标题与内容不再直接压叠，
+                            // 同时不引入额外的玻璃层（保持轻量）。
+                            LinearGradient(
+                                colors: [
+                                    Color.sonicoveBackground.opacity(isNativeClean ? 0.94 : 0.62),
+                                    Color.sonicoveBackground.opacity(0)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 78)
+                            .ignoresSafeArea(edges: .top)
+                            .allowsHitTesting(false)
+                        }
 
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 18) {
