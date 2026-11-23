@@ -153,10 +153,23 @@ struct SonicoveUnifiedSearchField: View {
     var body: some View {
         fieldContent
             .frame(minHeight: 56)
+            .frame(maxWidth: .infinity)
+            // 整个可见框体（含图标与内边距）都参与点击，点空白处也直接聚焦（[14]）。
+            .contentShape(Rectangle())
+            .onTapGesture { focusField() }
             .background {
                 SonicoveGlass(shape: Capsule(), forceLiquid: true)
             }
             .clipShape(Capsule())
+    }
+
+    private var resolvedController: SearchFieldController {
+        controller ?? fallbackController
+    }
+
+    /// 点击框体任意位置直接聚焦输入框（不改动输入内容，也不拦截输入法）。
+    private func focusField() {
+        resolvedController.focus()
     }
 
     /// 保留旧系统原有的圆角、尺寸与材质，避免 iOS 26 的液态搜索栏影响低系统布局。
@@ -1716,7 +1729,7 @@ private struct SonicoveSearchSongRow: View {
                         .foregroundStyle(Color.sonicoveComment)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    Text("来源：\(sourceName) · 音质：待检测")
+                    Text("来源：\(sourceName)")
                         .font(SonicoveFont.appFont(12))
                         .foregroundStyle(Color.sonicoveComment.opacity(0.72))
                         .lineLimit(1)
@@ -1734,6 +1747,49 @@ private struct SonicoveSearchSongRow: View {
     }
 }
 
+// MARK: - 专辑详情页内部区块样式（减少液态容器层数）
+
+/// 详情页区块底：整块只用一个液态容器，内部改用普通填充。
+/// 性能模式下退化为纯色底，避免滚动时反复合成材质。
+private struct SonicoveArtistSectionCard: ViewModifier {
+    @Environment(\.sonicoveSettingsPerformanceMode) private var settingsPerformanceMode
+
+    var cornerRadius: CGFloat = 20
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if settingsPerformanceMode {
+            content
+                .background(shape.fill(Color.sonicoveGlassFill.opacity(0.5)))
+        } else {
+            content
+                .background { SonicoveSurface(shape: shape) }
+                .sonicoveCardShadow(radius: 9, y: 3)
+        }
+    }
+}
+
+/// 区块内部的普通填充（不再叠液态容器），颜色跟随 uiStyle 保持原有风格。
+private struct SonicoveArtistFlatFill: ViewModifier {
+    @AppStorage("sonicove.uiStyle") private var uiStyleRaw = SonicoveUIStyle.liquid.rawValue
+
+    var cornerRadius: CGFloat = 14
+
+    private var uiStyle: SonicoveUIStyle {
+        uiStyleRaw == "outline" ? .clear : (SonicoveUIStyle(rawValue: uiStyleRaw) ?? .liquid)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(uiStyle == .nativeClean ? Color.primary.opacity(0.05) : Color.sonicoveGlassFill.opacity(0.42))
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
 /// 专辑详情页：点击搜索结果直接进入专辑内容，不再把专辑名当作歌曲关键词重新搜索。
 struct AlbumDetailView: View {
     let album: Album
@@ -1744,9 +1800,51 @@ struct AlbumDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tracks: [Song] = []
     @State private var otherAlbums: [Album] = []
+    @State private var otherAlbumsLoading = false
+    @State private var otherAlbumsError: String?
     @State private var isLoading = true
     @State private var errorMessage: String?
-    @State private var selectedOtherAlbum: Album?
+    @State private var activeSheet: AlbumDetailSheet?
+    @State private var albumDescription: String?
+    @State private var isDescriptionExpanded = false
+
+    init(album: Album, embeddedInNavigation: Bool = false) {
+        self.album = album
+        self.embeddedInNavigation = embeddedInNavigation
+        // 首帧同步读缓存：命中即直接渲染，不闪骨架也不闪空白（[18]）。
+        let cachedTracks = DetailSongsCache.shared
+            .cachedSongs(for: "album-\(album.source.rawValue)-\(album.id)")
+        let cachedAlbums = ArtistAlbumCache.shared
+            .cachedAlbums(for: ArtistAlbumCache.ArtistKey(name: album.artistName), platform: album.source)
+            .filter { $0.id != album.id }
+        _tracks = State(initialValue: cachedTracks?.songs ?? [])
+        _isLoading = State(initialValue: (cachedTracks?.songs.isEmpty ?? true))
+        _otherAlbums = State(initialValue: cachedAlbums)
+        _albumDescription = State(initialValue: ArtistAlbumCache.shared.description(for: album))
+    }
+
+    /// 详情页两个弹出目标（歌手主页 / 其它专辑），合并成一个 sheet 避免多重弹层冲突。
+    private enum AlbumDetailSheet: Identifiable {
+        case artistHome
+        case otherAlbum(Album)
+
+        var id: String {
+            switch self {
+            case .artistHome: return "artist-home"
+            case .otherAlbum(let album): return "album-\(album.id)"
+            }
+        }
+    }
+
+    private var artistDisplayName: String {
+        let name = album.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "未知歌手" : name
+    }
+
+    /// 歌手专辑缓存键：详情页通常只有歌手名，按名字定位。
+    private var artistAlbumKey: ArtistAlbumCache.ArtistKey {
+        ArtistAlbumCache.ArtistKey(name: album.artistName)
+    }
 
     var body: some View {
         Group {
@@ -1757,10 +1855,17 @@ struct AlbumDetailView: View {
             }
         }
         .task { await load() }
-        .sheet(item: $selectedOtherAlbum) { album in
-            AlbumDetailView(album: album)
-                .environmentObject(player)
-                .environmentObject(theme)
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .artistHome:
+                ArtistHomeSheet(artistName: album.artistName, artistSource: album.source)
+                    .environmentObject(player)
+                    .environmentObject(theme)
+            case .otherAlbum(let item):
+                AlbumDetailView(album: item)
+                    .environmentObject(player)
+                    .environmentObject(theme)
+            }
         }
     }
 
@@ -1771,99 +1876,271 @@ struct AlbumDetailView: View {
             if isLoading {
                 albumDetailLoadingState
             } else if let errorMessage {
-                ErrorStateView(message: errorMessage) { Task { await load() } }
+                ErrorStateView(message: errorMessage) { Task { await load(forceRefresh: true) } }
             } else {
-                List {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 14) {
-                            CoverImage(url: album.coverURL, size: 92, cornerRadius: 16)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(album.name)
-                                    .font(SonicoveFont.appFont(19, .bold))
-                                    .foregroundStyle(Color.sonicoveLabel)
-                                    .lineLimit(2)
-                                Text(album.artistName.isEmpty ? "未知歌手" : album.artistName)
-                                    .font(SonicoveFont.appFont(13))
-                                    .foregroundStyle(Color.sonicoveComment)
-                                Text(sonicoveSongCountText(tracks.count))
-                                    .font(SonicoveFont.appFont(12))
-                                    .foregroundStyle(Color.sonicoveComment)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        if !tracks.isEmpty {
-                            HStack(spacing: 10) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                    player.play(songs: tracks, startAt: 0)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.vertical, 10)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-
-                    ForEach(Array(tracks.enumerated()), id: \.element.identityKey) { index, song in
-                        SongCell(song: song, glassRow: true, playbackContext: tracks, playbackIndex: index) {
-                            player.play(songs: tracks, startAt: index)
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    }
-
-                    if !otherAlbums.isEmpty {
-                        Section {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 10)], spacing: 12) {
-                                ForEach(otherAlbums) { item in
-                                    Button {
-                                        SonicoveHaptics.tap()
-                                        selectedOtherAlbum = item
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            CoverImage(url: item.coverURL, size: 112, cornerRadius: 12)
-                                                .frame(maxWidth: .infinity)
-                                            Text(item.name)
-                                                .font(SonicoveFont.appFont(12, .medium))
-                                                .foregroundStyle(Color.sonicoveLabel)
-                                                .lineLimit(2)
-                                                .multilineTextAlignment(.leading)
-                                            if let count = item.trackCount {
-                                                Text(sonicoveSongCountText(count))
-                                                    .font(SonicoveFont.appFont(10))
-                                                    .foregroundStyle(Color.sonicoveComment)
-                                            }
-                                        }
-                                        .padding(7)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background { SonicoveSurface(shape: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.horizontal, 10)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                        } header: {
-                            Text("该歌手的其他专辑")
-                                .font(SonicoveFont.appFont(17, .bold))
-                                .foregroundStyle(Color.sonicoveLabel)
-                                .textCase(nil)
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    }
-                }
-                .listStyle(.plain)
-                .sonicoveScrollContentBackgroundHidden()
+                albumScrollContent
             }
         }
         .navigationTitle(album.name)
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func load() async {
+    /// 顶部信息 + 曲目 + 其他专辑；每块只保留一层液态容器（[17]）。
+    private var albumScrollContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                albumHeaderSection
+                tracksSection
+                otherAlbumsSection
+            }
+            .padding(.top, 6)
+            .padding(.bottom, 24)
+        }
+        .sonicoveScrollIndicatorsHidden()
+    }
+
+    // MARK: - 顶部信息区
+
+    private var albumHeaderSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                CoverImage(url: album.coverURL, size: 92, cornerRadius: 16)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(album.name)
+                        .font(SonicoveFont.appFont(19, .bold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .lineLimit(2)
+                    artistLink
+                    Text(sonicoveSongCountText(tracks.count))
+                        .font(SonicoveFont.appFont(12))
+                        .foregroundStyle(Color.sonicoveComment)
+                }
+                Spacer(minLength: 0)
+            }
+            if let albumDescription {
+                albumDescriptionBlock(albumDescription)
+            }
+            if !tracks.isEmpty {
+                HStack(spacing: 10) {
+                    GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
+                        player.play(songs: tracks, startAt: 0)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
+    /// 歌手名可点并带可点感（下划线 + 箭头 + 强调色），点击拉起歌手主页（[8]）。
+    private var artistLink: some View {
+        Button {
+            SonicoveHaptics.tap()
+            activeSheet = .artistHome
+        } label: {
+            HStack(spacing: 3) {
+                Text(artistDisplayName)
+                    .font(SonicoveFont.appFont(13, .medium))
+                    .underline()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(Color.sonicoveAmber)
+            .padding(.vertical, 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(album.artistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    /// 专辑介绍：默认收起 3 行，点一下展开；没有描述时整块不显示（[12]）。
+    private func albumDescriptionBlock(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("专辑介绍")
+                .font(SonicoveFont.appFont(13, .semibold))
+                .foregroundStyle(Color.sonicoveLabel)
+            Text(text)
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
+                .lineSpacing(2)
+                .lineLimit(isDescriptionExpanded ? nil : 3)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if text.count > 80 {
+                Button {
+                    SonicoveHaptics.tap()
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        isDescriptionExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(isDescriptionExpanded ? "收起" : "展开")
+                            .font(SonicoveFont.appFont(11, .medium))
+                        Image(systemName: isDescriptionExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .foregroundStyle(Color.sonicoveComment)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SonicoveArtistFlatFill(cornerRadius: 14))
+    }
+
+    // MARK: - 曲目
+
+    /// 曲目整块只用一个液态容器，行本身改用普通填充，避免每行一层玻璃（[17]）。
+    private var tracksSection: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(tracks.enumerated()), id: \.element.identityKey) { index, song in
+                SongCell(
+                    song: song,
+                    showCover: true,
+                    glassRow: false,
+                    suppressNativeCleanRowGlass: true,
+                    playbackContext: tracks,
+                    playbackIndex: index
+                ) {
+                    player.play(songs: tracks, startAt: index)
+                }
+                .padding(.horizontal, 10)
+                if index < tracks.count - 1 {
+                    Divider()
+                        .overlay(Color.sonicoveComment.opacity(0.12))
+                        .padding(.leading, 68)
+                        .padding(.trailing, 10)
+                }
+            }
+        }
+        .padding(.vertical, 6)
+        .modifier(SonicoveArtistSectionCard(cornerRadius: 20))
+        .padding(.horizontal, 16)
+    }
+
+    // MARK: - 该歌手的其他专辑（[9][18]）
+
+    @ViewBuilder
+    private var otherAlbumsSection: some View {
+        if otherAlbumsLoading && otherAlbums.isEmpty {
+            otherAlbumsBlock { otherAlbumsSkeleton }
+        } else if otherAlbums.isEmpty, let otherAlbumsError {
+            otherAlbumsBlock { otherAlbumsErrorBody(otherAlbumsError) }
+        } else if !otherAlbums.isEmpty {
+            otherAlbumsBlock { otherAlbumsScroller }
+        }
+    }
+
+    private func otherAlbumsBlock<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("该歌手的其他专辑")
+                .font(SonicoveFont.appFont(17, .bold))
+                .foregroundStyle(Color.sonicoveLabel)
+                .padding(.horizontal, 16)
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(SonicoveArtistSectionCard(cornerRadius: 20))
+                .padding(.horizontal, 16)
+        }
+    }
+
+    /// 横向滚动卡片：封面 + 专辑名 + 曲目数。
+    private var otherAlbumsScroller: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(otherAlbums) { item in
+                    Button {
+                        SonicoveHaptics.tap()
+                        activeSheet = .otherAlbum(item)
+                    } label: {
+                        otherAlbumCard(item)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+        }
+        .sonicoveCompatScrollClipDisabled()
+    }
+
+    private func otherAlbumCard(_ item: Album) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CoverImage(url: item.coverURL, size: 108, cornerRadius: 12)
+                .frame(maxWidth: .infinity)
+            Text(item.name)
+                .font(SonicoveFont.appFont(12, .medium))
+                .foregroundStyle(Color.sonicoveLabel)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let count = item.trackCount {
+                Text(sonicoveSongCountText(count))
+                    .font(SonicoveFont.appFont(10))
+                    .foregroundStyle(Color.sonicoveComment)
+            }
+        }
+        .padding(8)
+        .frame(width: 124, alignment: .leading)
+        .modifier(SonicoveArtistFlatFill(cornerRadius: 14))
+        .contentShape(Rectangle())
+    }
+
+    /// 骨架只在没有缓存可渲染时出现，缓存命中时直接出卡片。
+    private var otherAlbumsSkeleton: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 6) {
+                    SonicoveShimmerSkeleton(cornerRadius: 12)
+                        .frame(width: 108, height: 108)
+                    SonicoveShimmerSkeleton(cornerRadius: 5)
+                        .frame(width: 72, height: 11)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+    }
+
+    private func otherAlbumsErrorBody(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.sonicoveComment)
+            Text(message)
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+            Button {
+                SonicoveHaptics.tap()
+                Task { await refreshOtherAlbums(forceRefresh: true) }
+            } label: {
+                Text("重试")
+                    .font(SonicoveFont.appFont(12, .semibold))
+                    .foregroundStyle(Color.sonicoveAmber)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(12)
+    }
+
+    // MARK: - 载入
+
+    private func load(forceRefresh: Bool = false) async {
         let cache = DetailSongsCache.shared
         let cacheKey = "album-\(album.source.rawValue)-\(album.id)"
+        // 简介目前只有本地缓存可用；没有时整块不显示（[12]）。
+        albumDescription = ArtistAlbumCache.shared.description(for: album)
+        // 其他专辑：缓存同步命中先渲染，再后台刷新（[9]）。
+        let cachedOtherAlbums = ArtistAlbumCache.shared
+            .cachedAlbums(for: artistAlbumKey, platform: album.source)
+            .filter { $0.id != album.id }
+        if !cachedOtherAlbums.isEmpty {
+            otherAlbums = cachedOtherAlbums
+        }
         if let cached = cache.cachedSongs(for: cacheKey) {
             await MainActor.run {
                 tracks = cached.songs
@@ -1881,7 +2158,6 @@ struct AlbumDetailView: View {
             errorMessage = nil
         }
         do {
-            async let relatedAlbumsTask = loadOtherAlbums()
             let result: [Song]
             switch album.source {
             case .netease:
@@ -1946,10 +2222,6 @@ struct AlbumDetailView: View {
                 isLoading = false
                 if result.isEmpty { errorMessage = "未找到专辑歌曲" }
             }
-            let relatedAlbums = await relatedAlbumsTask
-            await MainActor.run {
-                otherAlbums = relatedAlbums.filter { $0.id != album.id }
-            }
         } catch {
             await MainActor.run {
                 if tracks.isEmpty {
@@ -1963,6 +2235,51 @@ struct AlbumDetailView: View {
                 isLoading = false
             }
         }
+        // 其他专辑：缓存同步命中已显示，这里再按需刷新（未过期不重复请求）。
+        await refreshOtherAlbums(forceRefresh: forceRefresh)
+    }
+
+    /// 该歌手的其他专辑：未过期的缓存直接使用（不重复请求），失败时保留已有内容。
+    private func refreshOtherAlbums(forceRefresh: Bool = false) async {
+        // 没有歌手名时无法定位专辑列表，整块不显示。
+        guard !album.artistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            otherAlbums = []
+            otherAlbumsLoading = false
+            otherAlbumsError = nil
+            return
+        }
+        let key = artistAlbumKey
+        let cached = ArtistAlbumCache.shared
+            .cachedAlbums(for: key, platform: album.source)
+            .filter { $0.id != album.id }
+        if !cached.isEmpty {
+            otherAlbums = cached
+            otherAlbumsLoading = false
+        }
+        guard forceRefresh || ArtistAlbumCache.shared.needsRefresh(for: key, platform: album.source) else {
+            otherAlbumsError = nil
+            return
+        }
+        if otherAlbums.isEmpty {
+            otherAlbumsLoading = true
+        }
+        do {
+            let fetched = try await ArtistAlbumCache.shared.albums(
+                for: key,
+                platform: album.source,
+                albumIDHint: album.id,
+                forceRefresh: forceRefresh
+            )
+            otherAlbums = fetched.filter { $0.id != album.id }
+            otherAlbumsError = nil
+        } catch {
+            otherAlbumsError = error.localizedDescription
+            SonicoveLogger.shared.log(
+                "专辑详情加载其他专辑失败 album=\(album.id) error=\(error.localizedDescription)",
+                level: .warn
+            )
+        }
+        otherAlbumsLoading = false
     }
 
     private var albumDetailLoadingState: some View {
@@ -1972,33 +2289,6 @@ struct AlbumDetailView: View {
     private var albumSearchQuery: String {
         let artist = album.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
         return artist.isEmpty ? album.name : "\(artist) \(album.name)"
-    }
-
-    private func loadOtherAlbums() async -> [Album] {
-        let name = album.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return [] }
-
-        let candidates: [Album]
-        switch album.source {
-        case .netease:
-            guard let id = Int(album.id.replacingOccurrences(of: "netease-", with: "")) else { return [] }
-            candidates = (try? await NetEaseAPI.shared.artistAlbumsForAlbum(albumID: id, limit: 12)) ?? []
-        case .qq:
-            candidates = (try? await QQMusicAPI.shared.searchAlbums(keyword: name, limit: 30)) ?? []
-        case .kugou:
-            candidates = (try? await KugouMusicAPI.shared.searchAlbums(keyword: name, limit: 30)) ?? []
-        case .kuwo:
-            candidates = (try? await AdditionalCatalogSearchAPI.searchKuwoAlbums(keyword: name, limit: 30)) ?? []
-        case .migu:
-            candidates = (try? await AdditionalCatalogSearchAPI.searchMiguAlbums(keyword: name, limit: 30)) ?? []
-        }
-
-        let expected = normalizedArtist(name)
-        let matching = candidates.filter { candidate in
-            let actual = normalizedArtist(candidate.artistName)
-            return actual.isEmpty || actual.contains(expected) || expected.contains(actual)
-        }
-        return Array((matching.isEmpty ? candidates : matching).filter { $0.id != album.id }.prefix(12))
     }
 
     private func searchFallbackSongs(
@@ -2087,7 +2377,6 @@ struct AlbumDetailView: View {
         return a == b || a.contains(b) || b.contains(a)
     }
 }
-
 // MARK: - 搜索输入框（UIKit 封装：根治中文输入法提交问题）
 // SwiftUI TextField 在中文拼音组字中触发 onSubmit 时，binding 可能尚未拿到提交后的文本，
 // 且提交瞬间的状态更新可能丢弃未上屏的组字，表现为“输入内容消失、搜索无结果”。
@@ -2124,6 +2413,15 @@ final class SearchFieldController {
     func dismissKeyboard() {
         textField?.resignFirstResponder()
         searchBar?.searchTextField.resignFirstResponder()
+    }
+
+    /// 聚焦输入框：点击搜索框任意位置（图标 / 内边距 / 空白处）都进入输入状态。
+    func focus() {
+        if let bar = searchBar {
+            bar.searchTextField.becomeFirstResponder()
+            return
+        }
+        textField?.becomeFirstResponder()
     }
 }
 
