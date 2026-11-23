@@ -2132,8 +2132,17 @@ struct AlbumDetailView: View {
     private func load(forceRefresh: Bool = false) async {
         let cache = DetailSongsCache.shared
         let cacheKey = "album-\(album.source.rawValue)-\(album.id)"
-        // 简介目前只有本地缓存可用；没有时整块不显示（[12]）。
+        // 专辑介绍：先读本地缓存；没有就向接口补一次并写回缓存（[12]）。
         albumDescription = ArtistAlbumCache.shared.description(for: album)
+        if albumDescription == nil, album.source == .netease,
+           let numericID = Int(album.id.replacingOccurrences(of: "netease-", with: "")) {
+            if let detail = try? await NetEaseAPI.shared.albumDetail(albumID: numericID),
+               let text = detail.briefDesc,
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ArtistAlbumCache.shared.storeDescription(text, for: album)
+                albumDescription = text
+            }
+        }
         // 其他专辑：缓存同步命中先渲染，再后台刷新（[9]）。
         let cachedOtherAlbums = ArtistAlbumCache.shared
             .cachedAlbums(for: artistAlbumKey, platform: album.source)

@@ -402,6 +402,8 @@ struct Album: Identifiable, Hashable, Codable {
     let coverURL: URL?
     let source: SongSource
     var trackCount: Int?
+    /// 专辑介绍 / 简介（网易云为 briefDesc，其它平台可能为空）
+    var briefDesc: String? = nil
 }
 
 struct Playlist: Identifiable, Hashable, Codable {

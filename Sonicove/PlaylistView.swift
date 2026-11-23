@@ -17,6 +17,18 @@ struct PlaylistView: View {
     let playlist: Playlist
     @State private var tracks: [Song] = []
     @State private var loading = true
+    /// 简介是否展开（默认 3 行，点开看全文）
+    @State private var descriptionExpanded = false
+
+    init(playlist: Playlist) {
+        self.playlist = playlist
+        // 已缓存的歌单首帧直接出内容，重新打开时不再闪一下骨架屏。
+        if let cached = SyncedPlaylistCache.shared.cachedSongsIgnoringAccount(playlist: playlist),
+           !cached.songs.isEmpty {
+            _tracks = State(initialValue: cached.songs)
+            _loading = State(initialValue: false)
+        }
+    }
     @State private var errorMessage: String?
     @State private var searchText = ""
     @State private var sortMode: PlaylistSortMode = .original
@@ -106,11 +118,28 @@ struct PlaylistView: View {
                 Spacer(minLength: 0)
             }
             if !playlist.playlistDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(playlist.playlistDescription)
-                    .font(SonicoveFont.appFont(12))
-                    .foregroundStyle(Color.sonicoveComment)
-                    .lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(playlist.playlistDescription)
+                        .font(SonicoveFont.appFont(12))
+                        .foregroundStyle(Color.sonicoveComment)
+                        .lineLimit(descriptionExpanded ? nil : 3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if playlist.playlistDescription.count > 60 {
+                        Button {
+                            SonicoveHaptics.select()
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                descriptionExpanded.toggle()
+                            }
+                        } label: {
+                            Text(descriptionExpanded
+                                 ? sonicoveLocalized("收起", "Collapse")
+                                 : sonicoveLocalized("展开简介", "Show more"))
+                                .font(SonicoveFont.appFont(12, .semibold))
+                                .foregroundStyle(Color.sonicoveAmber)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
             HStack(spacing: 10) {
                 GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {

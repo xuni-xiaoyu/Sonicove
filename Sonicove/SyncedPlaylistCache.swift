@@ -52,6 +52,18 @@ final class SyncedPlaylistCache {
         persistAsync(snapshot, key: playlistsKey)
     }
 
+    /// 只按平台 + 歌单 id 取缓存（不区分账号）。
+    /// 歌单详情页用它做首帧直出，避免已缓存的页面重新打开时先白屏再刷新。
+    func cachedSongsIgnoringAccount(playlist: Playlist) -> SongEntry? {
+        lock.lock()
+        defer { lock.unlock() }
+        let prefix = "\(playlist.source.rawValue)|"
+        let suffix = "|\(playlist.id)"
+        return songEntries.first { key, _ in
+            key.hasPrefix(prefix) && key.hasSuffix(suffix)
+        }?.value
+    }
+
     func cachedSongs(playlist: Playlist, accountID: String) -> SongEntry? {
         lock.lock()
         defer { lock.unlock() }

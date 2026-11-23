@@ -487,6 +487,28 @@ final class NetEaseAPI {
         return albums
     }
 
+    /// 专辑详情（含介绍 / 简介），用于专辑详情页的「专辑介绍」区块。
+    /// 接口与专辑曲目接口相同，这里只取专辑元数据，避免重复解析曲目列表。
+    func albumDetail(albumID: Int) async throws -> Album? {
+        let json = try await request("/api/album", payload: ["id": albumID], crypto: "weapi")
+        let album = json["album"] as? [String: Any] ?? [:]
+        guard let id = album["id"] as? Int else { return nil }
+        let artist = (album["artist"] as? [String: Any])?["name"] as? String
+            ?? (album["artists"] as? [[String: Any]])?.first?["name"] as? String
+            ?? ""
+        let pic = album["picUrl"] as? String ?? ""
+        let brief = (album["briefDesc"] as? String) ?? (album["description"] as? String) ?? ""
+        return Album(
+            id: "netease-\(id)",
+            name: album["name"] as? String ?? "",
+            artistName: artist,
+            coverURL: pic.isEmpty ? nil : URL(string: pic),
+            source: .netease,
+            trackCount: album["size"] as? Int,
+            briefDesc: brief.isEmpty ? nil : brief
+        )
+    }
+
     /// 专辑内歌曲
     func albumSongs(albumID: Int) async throws -> [Song] {
         let json = try await request("/api/album", payload: ["id": albumID], crypto: "weapi")
