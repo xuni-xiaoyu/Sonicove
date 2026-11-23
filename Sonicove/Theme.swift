@@ -997,3 +997,82 @@ extension Color {
         UIColor(self).hexString
     }
 }
+
+// MARK: - 液态容器着色（用于「液态容器颜色调节」）
+
+/// 液态玻璃容器着色预设。`accent` 跟随全局强调色，`custom` 使用用户从色盘选的十六进制色。
+enum SonicoveLiquidTintPreset: String, CaseIterable, Identifiable {
+    case off
+    case accent
+    case custom
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return sonicoveLocalized("关闭", "Off")
+        case .accent: return sonicoveLocalized("跟随强调色", "Match Accent")
+        case .custom: return sonicoveLocalized("自定义", "Custom")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .off: return "circle.slash"
+        case .accent: return "paintpalette"
+        case .custom: return "eyedropper"
+        }
+    }
+}
+
+/// 液态容器着色读写。所有液态容器（SonicoveGlass / GlassCard / 设置分组等）统一读取这里的值，
+/// 因此只需在设置里改一次，全 App 的玻璃表面同步变化。
+enum SonicoveLiquidTint {
+    static let enabledKey = "sonicove.liquidTint.enabled"
+    static let hexKey = "sonicove.liquidTint.hex"
+    static let opacityKey = "sonicove.liquidTint.opacity"
+    /// 表示「跟随强调色」的占位标记，避免把强调色写死成具体十六进制。
+    static let accentToken = "__accent__"
+    /// 默认着色强度：轻微上色即可看出变化，同时不遮挡壁纸
+    static let defaultOpacity: Double = 0.18
+    /// 着色强度上限，避免完全盖住玻璃材质
+    static let maxOpacity: Double = 0.60
+
+    static func clampedOpacity(_ value: Double) -> Double {
+        guard value.isFinite else { return defaultOpacity }
+        return min(max(value, 0), maxOpacity)
+    }
+
+    /// 解析出最终使用的颜色；关闭或解析失败时返回 nil（容器保持原样）。
+    /// 不走 ThemeStore 发布属性是为了让任意位置的玻璃容器都能零成本读取。
+    static func resolvedColor(
+        enabled: Bool,
+        hex: String,
+        defaults: UserDefaults = .standard
+    ) -> Color? {
+        guard enabled else { return nil }
+        let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed == accentToken { return AccentTheme.current.highlight }
+        return Color(hex: trimmed)
+    }
+
+    static var isEnabled: Bool {
+        UserDefaults.standard.bool(forKey: enabledKey)
+    }
+
+    static var currentHex: String {
+        let value = UserDefaults.standard.string(forKey: hexKey) ?? ""
+        return value.isEmpty ? accentToken : value
+    }
+
+    static var currentOpacity: Double {
+        if UserDefaults.standard.object(forKey: opacityKey) == nil { return defaultOpacity }
+        return clampedOpacity(UserDefaults.standard.double(forKey: opacityKey))
+    }
+
+    /// 供无 SwiftUI 环境（例如 UIKit 视图、预览辅助）读取的最终颜色
+    static var currentColor: Color? {
+        resolvedColor(enabled: isEnabled, hex: currentHex)
+    }
+}

@@ -354,10 +354,22 @@ struct WallpaperImage: View {
 struct SonicoveGlass<S: Shape>: View {
     @AppStorage("sonicove.uiStyle") private var uiStyleRaw = SonicoveUIStyle.liquid.rawValue
     @AppStorage("sonicove.disableLiquidGlass") private var disableLiquidGlass = false
+    @AppStorage(SonicoveLiquidTint.enabledKey) private var liquidTintEnabled = false
+    @AppStorage(SonicoveLiquidTint.hexKey) private var liquidTintHex = SonicoveLiquidTint.accentToken
+    @AppStorage(SonicoveLiquidTint.opacityKey) private var liquidTintOpacityValue = SonicoveLiquidTint.defaultOpacity
     @Environment(\.sonicoveSettingsPerformanceMode) private var settingsPerformanceMode
 
     let shape: S
     var forceLiquid = false
+
+    /// 液态容器着色：关闭时为 nil，不产生任何额外图层。
+    private var liquidTintColor: Color? {
+        SonicoveLiquidTint.resolvedColor(enabled: liquidTintEnabled, hex: liquidTintHex)
+    }
+
+    private var liquidTintOpacity: Double {
+        SonicoveLiquidTint.clampedOpacity(liquidTintOpacityValue)
+    }
 
     private var uiStyle: SonicoveUIStyle {
         uiStyleRaw == "outline" ? .clear : (SonicoveUIStyle(rawValue: uiStyleRaw) ?? .liquid)
@@ -415,6 +427,15 @@ struct SonicoveGlass<S: Shape>: View {
         }
         // iOS 26 的玻璃容器只负责绘制背景，不能拦截设置控件的触摸。
         .allowsHitTesting(false)
+        // 液态容器着色：只叠一层低透明度纯色，不改变玻璃本身的采样与模糊。
+        .overlay {
+            if let liquidTintColor, !settingsPerformanceMode {
+                shape
+                    .fill(liquidTintColor)
+                    .opacity(liquidTintOpacity)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     var body: some View {
@@ -452,7 +473,14 @@ struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat = 24
     @AppStorage("sonicove.uiStyle") private var uiStyleRaw = SonicoveUIStyle.liquid.rawValue
     @AppStorage("sonicove.disableLiquidGlass") private var disableLiquidGlass = false
+    @AppStorage(SonicoveLiquidTint.enabledKey) private var liquidTintEnabled = false
+    @AppStorage(SonicoveLiquidTint.hexKey) private var liquidTintHex = SonicoveLiquidTint.accentToken
+    @AppStorage(SonicoveLiquidTint.opacityKey) private var liquidTintOpacityValue = SonicoveLiquidTint.defaultOpacity
     @ViewBuilder var content: () -> Content
+
+    private var liquidTintColor: Color? {
+        SonicoveLiquidTint.resolvedColor(enabled: liquidTintEnabled, hex: liquidTintHex)
+    }
 
     private var uiStyle: SonicoveUIStyle {
         uiStyleRaw == "outline" ? .clear : (SonicoveUIStyle(rawValue: uiStyleRaw) ?? .liquid)
@@ -475,6 +503,19 @@ struct GlassCard<Content: View>: View {
     }
 
     var body: some View {
+        baseBody
+            .overlay {
+                if let liquidTintColor {
+                    RoundedRectangle(cornerRadius: resolvedCornerRadius, style: .continuous)
+                        .fill(liquidTintColor)
+                        .opacity(SonicoveLiquidTint.clampedOpacity(liquidTintOpacityValue))
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var baseBody: some View {
         if isLiquid {
             if #available(iOS 26, *) {
                 GlassEffectContainer {
