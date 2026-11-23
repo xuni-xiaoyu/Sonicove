@@ -1768,6 +1768,33 @@ final class PlayerManager: NSObject, ObservableObject {
         let value = max(0, listeningDuration)
         defaults.set(value, forKey: Self.listeningDurationKey)
         lastListeningPublishUptime = ProcessInfo.processInfo.systemUptime
+        // 累计时长变化后延迟上传云端（内部有 60 秒去抖，开关关闭时直接返回）
+        Task { @MainActor in
+            ListeningStatsSync.shared.schedulePush()
+        }
+    }
+
+    /// 云端同步把统计合并回本机时调用：只升不降，避免覆盖本机更大的统计。
+    /// - Parameters:
+    ///   - duration: 云端累计听歌时长（nil 表示这次只合并播放次数）
+    ///   - playCounts: 云端每首歌的播放次数（nil 表示这次只合并时长）
+    func applySyncedStats(duration: TimeInterval?, playCounts syncedCounts: [String: Int]?) {
+        if let duration, duration > listeningDuration + 1 {
+            listeningDuration = duration
+            defaults.set(duration, forKey: Self.listeningDurationKey)
+        }
+        guard let syncedCounts, !syncedCounts.isEmpty else { return }
+        var merged = playCounts
+        var changed = false
+        for (key, value) in syncedCounts where value > (merged[key] ?? 0) {
+            merged[key] = value
+            changed = true
+        }
+        guard changed else { return }
+        playCounts = merged
+        if let data = try? JSONEncoder().encode(merged) {
+            defaults.set(data, forKey: countsKey)
+        }
     }
 
     /// 均衡器通过 AVAudioMix 的音频处理 tap 工作，不改动 URL、队列或播放器状态。
@@ -2232,6 +2259,9 @@ final class PlayerManager: NSObject, ObservableObject {
         playCounts[song.identityKey, default: 0] += 1
         if let data = try? JSONEncoder().encode(playCounts) {
             defaults.set(data, forKey: countsKey)
+        }
+        Task { @MainActor in
+            ListeningStatsSync.shared.schedulePush()
         }
     }
 

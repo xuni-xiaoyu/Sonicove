@@ -21,6 +21,7 @@ struct LocalMusicSection: View {
 
     @State private var showCreate = false
     @State private var showPlaylistOrder = false
+    @State private var showImport = false
     @State private var newName = ""
     @State private var selected: LocalPlaylist?
     @State private var syncing = false
@@ -53,6 +54,18 @@ struct LocalMusicSection: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("新建本地歌单")
                 .help("新建本地歌单")
+                // 歌单链接导入：把平台歌单链接 / JSON / 「歌名 - 歌手」文本转成本地歌单
+                Button {
+                    SonicoveHaptics.tap()
+                    showImport = true
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("导入歌单链接")
+                .help("导入歌单链接")
                 Button {
                     showPlaylistOrder = true
                 } label: {
@@ -161,6 +174,11 @@ struct LocalMusicSection: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("本地歌单保存在设备上，覆盖安装不会丢失，不依赖平台账号")
+        }
+        .sheet(isPresented: $showImport) {
+            PlaylistImportSheet()
+                .environmentObject(theme)
+                .environmentObject(player)
         }
         .sheet(isPresented: $showSyncPicker) {
             SyncPlatformPicker(

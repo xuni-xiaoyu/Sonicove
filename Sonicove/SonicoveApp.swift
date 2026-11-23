@@ -72,6 +72,9 @@ struct SonicoveApp: App {
                 player.resumePersistedPlaybackIfEnabled()
                 FontManager.reinstallIfNeeded()
                 theme.restoreWallpapersIfNeeded()
+                // 听歌时长 / 播放统计的云端同步：卸载重装后从 iCloud 恢复历史数据
+                ListeningStatsSync.shared.attach(player: player)
+                ListeningStatsSync.shared.start()
             }
             .onChange(of: scenePhase) { phase in
                 guard phase == .active else { return }
