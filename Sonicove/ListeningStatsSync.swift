@@ -10,7 +10,6 @@ import Combine
 // 降级策略：设备没有登录 iCloud 或没有 ubiquity-kvstore 权限时，同步自动失效，
 // 本机统计照常记录，不会丢数据也不会报错打扰用户。
 
-@MainActor
 final class ListeningStatsSync: ObservableObject {
     static let shared = ListeningStatsSync()
 
@@ -49,6 +48,7 @@ final class ListeningStatsSync: ObservableObject {
         return UserDefaults.standard.bool(forKey: Self.enabledKey)
     }
 
+    @MainActor
     func setEnabled(_ enabled: Bool) {
         UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
         if enabled {
@@ -61,11 +61,13 @@ final class ListeningStatsSync: ObservableObject {
     // MARK: 生命周期
 
     /// App 启动时注入当前播放器实例。
+    @MainActor
     func attach(player: PlayerManager) {
         self.player = player
     }
 
     /// App 启动时调用一次：监听云端变化 + 首次合并。
+    @MainActor
     func start() {
         guard !started else { return }
         started = true
@@ -94,6 +96,7 @@ final class ListeningStatsSync: ObservableObject {
     }
 
     /// 播放过程中调用：延迟合并上传，避免每 15 秒都写一次 iCloud。
+    @MainActor
     func schedulePush() {
         guard isEnabled, cloudAvailable, started else { return }
         scheduledPush?.cancel()
@@ -107,6 +110,7 @@ final class ListeningStatsSync: ObservableObject {
     // MARK: 手动同步
 
     @discardableResult
+    @MainActor
     func syncNow() async -> Bool {
         guard !isSyncing else { return false }
         guard isEnabled else {
@@ -141,6 +145,7 @@ final class ListeningStatsSync: ObservableObject {
 
     /// 从云端拉取并与本机合并（只增不减），返回是否有数据变化。
     @discardableResult
+    @MainActor
     func mergeFromCloud() async -> Bool {
         let store = NSUbiquitousKeyValueStore.default
         let cloudDuration = store.double(forKey: cloudDurationKey)
@@ -180,6 +185,7 @@ final class ListeningStatsSync: ObservableObject {
     }
 
     /// 把本机统计推到云端（只覆盖更小的云端值）。
+    @MainActor
     func pushToCloud() async {
         guard cloudAvailable else { return }
         let store = NSUbiquitousKeyValueStore.default

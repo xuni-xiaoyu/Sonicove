@@ -29,6 +29,11 @@ struct ProfileView: View {
     @State private var showUpdateResult = false
     @State private var didRefreshProfileAccount = false
     @State private var showAvatarPicker = false
+    /// 名片上传 / 预览 / 删除
+    @State private var showCardPicker = false
+    @State private var showCardPreview = false
+    @State private var showDeleteCardConfirm = false
+    @ObservedObject private var cardStore = ProfileCardStore.shared
     @State private var easterEggStep = 0
     @State private var easterEggPrompt = "点我有惊喜"
     @AppStorage("sonicove.profile.customNickname") private var customNickname = ""
@@ -104,7 +109,10 @@ struct ProfileView: View {
     private func openSettings() {
         guard !showSettings else { return }
         SonicoveHaptics.tap()
-        homeRenderingPaused = true
+        // 不再在呈现前暂停主页渲染：暂停/恢复会和半屏 sheet 的玻璃采样互相抢占，
+        // 是「点击设置闪退」的主要来源；这里只保证状态干净，靠设置页自身的
+        // 性能模式（sonicoveSettingsPerformanceMode）兜住开销。
+        homeRenderingPaused = false
         DispatchQueue.main.async {
             showSettings = true
         }
@@ -208,6 +216,37 @@ struct ProfileView: View {
                 avatarStore.save(data: data)
             }
         }
+        .sheet(isPresented: $showCardPicker) {
+            ProfileCardPicker { data, kind, duration in
+                if cardStore.save(data: data, kind: kind, duration: duration) != nil {
+                    SonicoveHaptics.success()
+                    ToastCenter.shared.show(sonicoveLocalized("名片已更新", "Card updated"))
+                } else {
+                    ToastCenter.shared.show(sonicoveLocalized(
+                        "名片保存失败，请换一张小于 20MB 的图片或视频",
+                        "Could not save the card. Try an image or video under 20 MB"
+                    ))
+                }
+            }
+            .ignoresSafeArea()
+        }
+        .fullScreenCover(isPresented: $showCardPreview) {
+            if let card = cardStore.current {
+                ProfileCardPreviewSheet(item: card)
+            }
+        }
+        .confirmationDialog(
+            sonicoveLocalized("删除当前名片？", "Delete this card?"),
+            isPresented: $showDeleteCardConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(sonicoveLocalized("删除", "Delete"), role: .destructive) {
+                cardStore.removeCurrent()
+                SonicoveHaptics.success()
+                ToastCenter.shared.show(sonicoveLocalized("名片已删除", "Card deleted"))
+            }
+            Button(sonicoveLocalized("取消", "Cancel"), role: .cancel) {}
+        }
         .sheet(isPresented: $showSettings) {
             settingsScreen(SettingsView(onClose: { showSettings = false }))
                 .modifier(SonicoveSheetModifier(detents: [.fraction(0.62), .large], dragIndicator: true))
@@ -264,14 +303,30 @@ struct ProfileView: View {
                         .foregroundStyle(Color.sonicoveLabel)
                         .textFieldStyle(.plain)
                         .lineLimit(1)
-                    Text(isEnglish ? "Your Sonicove listening record" : "Sonicove 本机听歌记录")
-                        .font(SonicoveFont.appFont(12, .medium))
-                        .foregroundStyle(Color.sonicoveSecondary)
+                    HStack(spacing: 6) {
+                        Text(profileIdentityText)
+                            .font(SonicoveFont.appFont(12, .medium))
+                            .foregroundStyle(Color.sonicoveSecondary)
+                            .lineLimit(1)
+                        if let card = cardStore.current {
+                            Button {
+                                SonicoveHaptics.tap()
+                                showCardPreview = true
+                            } label: {
+                                ProfileCardThumbnailView(item: card)
+                                    .frame(width: 18, height: 18)
+                                    .clipShape(Circle())
+                                    .overlay {
+                                        Circle().strokeBorder(Color.sonicoveAmber.opacity(0.55), lineWidth: 1)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(sonicoveLocalized("查看名片", "View card"))
+                        }
+                    }
                 }
                 Spacer(minLength: 8)
-                Image(systemName: "waveform")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveAmber)
+                profileCardButton
             }
 
             Rectangle()
@@ -293,6 +348,11 @@ struct ProfileView: View {
                     icon: "music.note"
                 )
             }
+
+            Text(sonicoveLocalized("点击右侧频谱上传名片，长按删除", "Tap the bars to upload a card, long-press to delete"))
+                .font(SonicoveFont.appFont(10))
+                .foregroundStyle(Color.sonicoveComment.opacity(0.85))
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
         .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
@@ -612,6 +672,52 @@ struct ProfileView: View {
             SonicoveGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .sonicoveCardShadow(radius: 9, y: 3)
+    }
+
+    /// ID 行：优先显示已登录平台的 UID，未登录时显示本机
+    private var profileIdentityText: String {
+        if let uid = auth.user?.uid, uid > 0 {
+            return "ID \(uid)"
+        }
+        if qqAuth.isLoggedIn, !qqAuth.rawUin.isEmpty {
+            return "ID \(qqAuth.rawUin)"
+        }
+        if kugouAuth.isLoggedIn, !kugouAuth.userId.isEmpty {
+            return "ID \(kugouAuth.userId)"
+        }
+        return sonicoveLocalized("ID 本机", "ID Local")
+    }
+
+    /// ID 右侧的音频柱状图：点击上传名片，长按删除当前名片
+    private var profileCardButton: some View {
+        Button {
+            SonicoveHaptics.tap()
+            showCardPicker = true
+        } label: {
+            ZStack {
+                if let card = cardStore.current {
+                    ProfileCardThumbnailView(item: card)
+                        .frame(width: 30, height: 30)
+                        .clipShape(Circle())
+                        .overlay {
+                            Circle().strokeBorder(Color.sonicoveAmber.opacity(0.6), lineWidth: 1.4)
+                        }
+                } else {
+                    SonicoveAudioBars(animating: player.isPlaying)
+                }
+            }
+            .frame(width: 36, height: 30)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(sonicoveLocalized("上传我的名片", "Upload my card"))
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+                guard cardStore.current != nil else { return }
+                SonicoveHaptics.tap()
+                showDeleteCardConfirm = true
+            }
+        )
     }
 
     /// 我的页底部交流群入口
@@ -970,6 +1076,13 @@ struct SettingsView: View {
     @AppStorage("sonicove.disableLiquidGlass") private var disableLiquidGlass = false
     @AppStorage("sonicove.language") private var languageRaw = AppLanguage.chinese.rawValue
     @AppStorage("sonicove.globalFloatingEffect") private var globalFloatingEffectRaw = SonicoveGlobalFloatingEffect.off.rawValue
+    // 液态容器着色（SonicoveGlass / GlassCard 统一读取）
+    @AppStorage(SonicoveLiquidTint.enabledKey) private var liquidTintEnabled = false
+    @AppStorage(SonicoveLiquidTint.hexKey) private var liquidTintColorHex = SonicoveLiquidTint.accentToken
+    @AppStorage(SonicoveLiquidTint.opacityKey) private var liquidTintOpacity = SonicoveLiquidTint.defaultOpacity
+    // 界面精简开关
+    @AppStorage("sonicove.hideAppearanceToggle") private var hideAppearanceToggle = false
+    @AppStorage("sonicove.hideSponsorEntry") private var hideSponsorEntry = false
     @AppStorage("sonicove.globalFloatingDensity") private var globalFloatingDensity = 1.0
     @AppStorage("sonicove.globalFloatingSize") private var globalFloatingSize = 1.0
     @AppStorage("sonicove.globalFloatingSpeed") private var globalFloatingSpeed = 1.0
@@ -1075,6 +1188,8 @@ struct SettingsView: View {
     @State private var showTabVisibilitySettings = false
     @State private var settingsSearchText = ""
     @State private var settingsContentReady = false
+    /// 听歌时长 / 播放统计云同步状态
+    @ObservedObject private var listeningSync = ListeningStatsSync.shared
 
     private var themeMode: SonicoveThemeMode {
         SonicoveThemeMode(rawValue: themeModeRaw) ?? .system
@@ -1390,6 +1505,10 @@ struct SettingsView: View {
         }
         .environment(\.sonicoveSettingsPerformanceMode, false)
         .preferredColorScheme(themeMode.colorScheme)
+        .onDisappear {
+            // 设置关闭后必须复位主页渲染暂停，避免返回主页后一直停在暂停状态
+            homeRenderingPaused = false
+        }
         .onAppear {
             wallpaperAppearanceTarget = colorScheme == .dark ? .dark : .light
             if defersSettingsContentForCompatibility {
@@ -1514,10 +1633,12 @@ struct SettingsView: View {
     private var settingsScrollContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                AnyView(settingsHeader)
                 AnyView(settingsSearchField)
                 AnyView(coreSettingsGroup)
                 AnyView(playbackSettingsGroup)
                 AnyView(utilitySettingsGroup)
+                AnyView(advancedSettingsGroup)
                 if !hasSettingsSearchResults {
                     Text("没有找到相关设置")
                         .font(SonicoveFont.appFont(14))
@@ -1583,11 +1704,14 @@ struct SettingsView: View {
     private var showBackupSettings: Bool { settingsMatches("备份 恢复 导出 导入 缓存") }
     private var showChangelogSettings: Bool { settingsMatches("更新 日志 版本") }
     private var showSupportSettings: Bool { settingsMatches("帮助 声明 检查更新") }
+    private var showListeningStatsSettings: Bool { settingsMatches("听歌时长 播放统计 云同步 同步 iCloud") }
+    private var showRuntimeSettings: Bool { settingsMatches("运行环境 设备 系统 型号 标识 屏幕 尺寸 版本") }
 
     private var hasSettingsSearchResults: Bool {
         showAccountSettings || showAppearanceSettings || showPlatformSettings
             || showAudioSettings || showPlaybackSettings || showEqualizerSettings
             || showBackupSettings || showChangelogSettings || showSupportSettings
+            || showListeningStatsSettings || showRuntimeSettings
     }
 
     @ViewBuilder
@@ -1625,6 +1749,303 @@ struct SettingsView: View {
                 if showChangelogSettings { changelogSection }
                 if showChangelogSettings && showSupportSettings { catalogDivider }
                 if showSupportSettings { settingsSupportSection }
+            }
+        }
+    }
+
+    // MARK: - 设置页头部与关闭
+
+    /// 设置页顶部：标题 + 明确的关闭按钮。
+    /// 半屏 sheet 原本只能靠下滑关闭，部分机型下滑手势会被内容滚动吃掉，
+    /// 这里补一个固定入口，保证「设置界面无法返回」不会再出现。
+    private var settingsHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(sonicoveLocalized("设置", "Settings"))
+                .font(SonicoveFont.appFont(24, .bold))
+                .foregroundStyle(Color.sonicoveLabel)
+            Spacer(minLength: 8)
+            Button {
+                closeSettings()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                    .frame(width: 32, height: 32)
+                    .background {
+                        SonicoveGlass(shape: Circle(), forceLiquid: true)
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(sonicoveLocalized("关闭设置", "Close settings"))
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 4)
+    }
+
+    /// 统一关闭路径：复位主页渲染暂停 → 走外层闭包 → dismiss，三重保证一定能退出。
+    private func closeSettings() {
+        SonicoveHaptics.tap()
+        homeRenderingPaused = false
+        onClose?()
+        dismiss()
+    }
+
+    // MARK: - 液态容器颜色调节
+
+    private var liquidTintSettingsBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "paintbrush.pointed.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.sonicoveAmber)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sonicoveLocalized("液态容器颜色", "Liquid container tint"))
+                        .font(SonicoveFont.appFont(15))
+                        .foregroundStyle(Color.sonicoveLabel)
+                    Text(sonicoveLocalized("统一调整所有液态玻璃容器的着色", "Tint every liquid glass surface at once"))
+                        .font(SonicoveFont.appFont(11))
+                        .foregroundStyle(Color.sonicoveComment)
+                }
+                Spacer(minLength: 8)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(liquidTintPreviewColor)
+                    .frame(width: 34, height: 22)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                    }
+            }
+
+            Picker("液态容器颜色", selection: liquidTintPresetBinding) {
+                ForEach(SonicoveLiquidTintPreset.allCases) { preset in
+                    Text(LocalizedStringKey(preset.title)).tag(preset.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .tint(Color.sonicoveAmber)
+
+            if liquidTintPresetRaw == SonicoveLiquidTintPreset.custom.rawValue {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Self.liquidTintPalette, id: \.self) { hex in
+                            let selected = liquidTintColorHex.caseInsensitiveCompare(hex) == .orderedSame
+                            Button {
+                                liquidTintColorHex = hex
+                                SonicoveHaptics.select()
+                            } label: {
+                                Circle()
+                                    .fill(Color(hex: hex) ?? Color.gray)
+                                    .frame(width: 26, height: 26)
+                                    .overlay {
+                                        Circle()
+                                            .strokeBorder(
+                                                selected ? Color.sonicoveAmber : Color.primary.opacity(0.12),
+                                                lineWidth: selected ? 2 : 1
+                                            )
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 1)
+                }
+                TextField("#RRGGBB", text: $liquidTintColorHex)
+                    .textFieldStyle(.roundedBorder)
+                    .font(SonicoveFont.appFont(13))
+                    .autocapitalization(.allCharacters)
+                    .disableAutocorrection(true)
+            }
+
+            if liquidTintPresetRaw != SonicoveLiquidTintPreset.off.rawValue {
+                HStack(spacing: 10) {
+                    Text(sonicoveLocalized("强度", "Strength"))
+                        .font(SonicoveFont.appFont(13))
+                        .foregroundStyle(Color.sonicoveComment)
+                    Slider(value: $liquidTintOpacity, in: 0...SonicoveLiquidTint.maxOpacity, step: 0.02)
+                        .tint(Color.sonicoveAmber)
+                    Text("\(Int((liquidTintOpacity * 100).rounded()))%")
+                        .font(SonicoveFont.appFont(12, .semibold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+        }
+    }
+
+    private static let liquidTintPalette: [String] = [
+        "FF5E5E", "FF9F45", "FFD166", "7BD88F",
+        "4FC3F7", "7C8CFF", "B07CFF", "FF7AB6",
+        "FFFFFF", "101010"
+    ]
+
+    /// 当前预设（关闭 / 跟随强调色 / 自定义）由三个存储键共同推导
+    private var liquidTintPresetRaw: String {
+        guard liquidTintEnabled else { return SonicoveLiquidTintPreset.off.rawValue }
+        return liquidTintColorHex == SonicoveLiquidTint.accentToken
+            ? SonicoveLiquidTintPreset.accent.rawValue
+            : SonicoveLiquidTintPreset.custom.rawValue
+    }
+
+    private var liquidTintPresetBinding: Binding<String> {
+        Binding(
+            get: { liquidTintPresetRaw },
+            set: { newValue in
+                switch SonicoveLiquidTintPreset(rawValue: newValue) ?? .off {
+                case .off:
+                    liquidTintEnabled = false
+                case .accent:
+                    liquidTintEnabled = true
+                    liquidTintColorHex = SonicoveLiquidTint.accentToken
+                case .custom:
+                    liquidTintEnabled = true
+                    if liquidTintColorHex == SonicoveLiquidTint.accentToken
+                        || Color(hex: liquidTintColorHex) == nil {
+                        liquidTintColorHex = theme.accent.highlight.hexString
+                    }
+                }
+            }
+        )
+    }
+
+    private var liquidTintPreviewColor: Color {
+        SonicoveLiquidTint.resolvedColor(enabled: liquidTintEnabled, hex: liquidTintColorHex) ?? Color.clear
+    }
+
+    // MARK: - 听歌时长云同步
+
+    private var listeningStatsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.sonicoveAmber)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sonicoveLocalized("听歌时长云同步", "Listening stats sync"))
+                        .font(SonicoveFont.appFont(15))
+                        .foregroundStyle(Color.sonicoveLabel)
+                    Text(sonicoveLocalized("卸载重装后仍可恢复历史听歌时长与播放统计", "Restores listening time and play counts after a reinstall"))
+                        .font(SonicoveFont.appFont(11))
+                        .foregroundStyle(Color.sonicoveComment)
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: Binding(
+                    get: { listeningSync.isEnabled },
+                    set: { listeningSync.setEnabled($0) }
+                ))
+                .labelsHidden()
+                .tint(Color.sonicoveAmber)
+            }
+
+            HStack(spacing: 10) {
+                statisticPill(
+                    title: sonicoveLocalized("累计听歌", "Listening"),
+                    value: player.formattedListeningDuration
+                )
+                statisticPill(
+                    title: sonicoveLocalized("播放次数", "Play count"),
+                    value: "\(player.playCounts.values.reduce(0, +))"
+                )
+            }
+
+            HStack(spacing: 8) {
+                Text(sonicoveLocalized("上次同步", "Last sync"))
+                    .font(SonicoveFont.appFont(12))
+                    .foregroundStyle(Color.sonicoveComment)
+                Text(listeningSync.lastSyncText)
+                    .font(SonicoveFont.appFont(12, .medium))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Spacer(minLength: 8)
+                Button {
+                    SonicoveHaptics.tap()
+                    Task { await listeningSync.syncNow() }
+                } label: {
+                    Text(listeningSync.isSyncing
+                         ? sonicoveLocalized("同步中…", "Syncing…")
+                         : sonicoveLocalized("立即同步", "Sync now"))
+                        .font(SonicoveFont.appFont(12, .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
+                        .padding(.horizontal, 12)
+                        .frame(height: 28)
+                        .background {
+                            SonicoveGlass(shape: Capsule(), forceLiquid: true)
+                        }
+                }
+                .buttonStyle(.plain)
+                .disabled(listeningSync.isSyncing)
+            }
+
+            if let message = listeningSync.statusMessage {
+                Text(message)
+                    .font(SonicoveFont.appFont(11))
+                    .foregroundStyle(Color.sonicoveComment)
+            }
+        }
+    }
+
+    private func statisticPill(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(SonicoveFont.appFont(11))
+                .foregroundStyle(Color.sonicoveComment)
+            Text(value)
+                .font(SonicoveFont.appFont(15, .semibold))
+                .foregroundStyle(Color.sonicoveLabel)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: - 运行环境信息
+
+    private var runtimeInfoSection: some View {
+        let info = RuntimeInfo.current
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(info.rows.enumerated()), id: \.offset) { index, row in
+                HStack(alignment: .top, spacing: 12) {
+                    Text(row.0)
+                        .font(SonicoveFont.appFont(13))
+                        .foregroundStyle(Color.sonicoveComment)
+                        .frame(width: 86, alignment: .leading)
+                    Text(row.1)
+                        .font(SonicoveFont.appFont(13, .medium))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, 9)
+                if index != info.rows.count - 1 {
+                    catalogDivider
+                }
+            }
+            Button {
+                SonicoveHaptics.success()
+                UIPasteboard.general.string = info.copyText
+                ToastCenter.shared.show(sonicoveLocalized("运行环境信息已复制", "Environment info copied"))
+            } label: {
+                Label(sonicoveLocalized("复制全部信息", "Copy all"), systemImage: "doc.on.doc")
+                    .font(SonicoveFont.appFont(14, .semibold))
+                    .foregroundStyle(Color.sonicoveAmber)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 10)
+        }
+    }
+
+    /// 听歌统计与运行环境：独立分组，避免和原有分组的分隔线纠缠。
+    @ViewBuilder
+    private var advancedSettingsGroup: some View {
+        if showListeningStatsSettings || showRuntimeSettings {
+            SettingsCatalogGroup {
+                if showListeningStatsSettings { listeningStatsSection }
+                if showListeningStatsSettings && showRuntimeSettings { catalogDivider }
+                if showRuntimeSettings { runtimeInfoSection }
             }
         }
     }
@@ -1976,6 +2397,32 @@ struct SettingsView: View {
                         .font(SonicoveFont.appFont(15))
                         .tint(Color.sonicoveAmber)
                 }
+
+                liquidTintSettingsBlock
+
+                Toggle(isOn: $hideAppearanceToggle) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sonicoveLocalized("隐藏右上角深浅切换按钮", "Hide appearance switch"))
+                            .font(SonicoveFont.appFont(15))
+                            .foregroundStyle(Color.sonicoveLabel)
+                        Text(sonicoveLocalized("主页右上角的浅色 / 深色切换入口不再显示", "Hides the light/dark switch in the top-right corner"))
+                            .font(SonicoveFont.appFont(11))
+                            .foregroundStyle(Color.sonicoveComment)
+                    }
+                }
+                .tint(Color.sonicoveAmber)
+
+                Toggle(isOn: $hideSponsorEntry) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sonicoveLocalized("隐藏自愿赞助入口", "Hide sponsor entry"))
+                            .font(SonicoveFont.appFont(15))
+                            .foregroundStyle(Color.sonicoveLabel)
+                        Text(sonicoveLocalized("隐藏「自愿赞助」入口，界面更干净", "Hides the voluntary sponsor entry"))
+                            .font(SonicoveFont.appFont(11))
+                            .foregroundStyle(Color.sonicoveComment)
+                    }
+                }
+                .tint(Color.sonicoveAmber)
 
                 DisclosureGroup(isExpanded: $appearanceDetailsExpanded) {
                     VStack(alignment: .leading, spacing: 14) {
