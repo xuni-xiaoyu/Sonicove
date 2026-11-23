@@ -212,7 +212,8 @@ final class ListeningStatsSync: ObservableObject {
                 if data.count < 900_000 {
                     store.set(data, forKey: cloudCountsKey)
                 } else {
-                    let trimmed = Dictionary(uniqueKeysWithValues: merged.sorted { $0.value > $1.value }.prefix(4000))
+                    let ranked = merged.sorted(by: { $0.value > $1.value })
+                    let trimmed = Dictionary(uniqueKeysWithValues: Array(ranked.prefix(4000)))
                     if let small = try? JSONEncoder().encode(trimmed) {
                         store.set(small, forKey: cloudCountsKey)
                     }

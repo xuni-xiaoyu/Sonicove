@@ -1656,6 +1656,9 @@ struct SettingsView: View {
     }
 
     private func closeSettings() {
+        SonicoveHaptics.tap()
+        // 关闭设置时复位主页渲染暂停，避免返回后主页一直不刷新
+        homeRenderingPaused = false
         onClose?()
         dismiss()
     }
@@ -1780,14 +1783,6 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 4)
         .padding(.top, 4)
-    }
-
-    /// 统一关闭路径：复位主页渲染暂停 → 走外层闭包 → dismiss，三重保证一定能退出。
-    private func closeSettings() {
-        SonicoveHaptics.tap()
-        homeRenderingPaused = false
-        onClose?()
-        dismiss()
     }
 
     // MARK: - 液态容器颜色调节
