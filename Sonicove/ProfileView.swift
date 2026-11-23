@@ -238,9 +238,7 @@ struct ProfileView: View {
             }
         }
         .confirmationDialog(
-            cardStore.current == nil
-                ? sonicoveLocalized("卡片背景", "Card background")
-                : sonicoveLocalized("卡片背景", "Card background"),
+            sonicoveLocalized("卡片背景", "Card background"),
             isPresented: $showCardActions,
             titleVisibility: .visible
         ) {

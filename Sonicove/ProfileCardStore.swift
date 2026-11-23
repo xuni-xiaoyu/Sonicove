@@ -236,7 +236,7 @@ private struct PlayerLayerView: UIViewRepresentable {
     }
 
     final class PlayerContainerView: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 }
