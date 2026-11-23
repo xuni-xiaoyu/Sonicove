@@ -1,13 +1,15 @@
 import Foundation
 import SwiftUI
 import AVKit
+import AVFoundation
 import PhotosUI
 import UniformTypeIdentifiers
 
 // MARK: - 我的名片（图片 / 视频）
 //
-// 名片存在本机：文件放在 Application Support/ProfileCards/，元数据存 UserDefaults。
-// 入口是「我的」页 ID 右侧的音频柱状图：点击上传，长按删除。
+// 名片是「我的」页头像卡片的背景：图片直接铺满，视频静音循环播放。
+// 入口是 ID 右侧的音频柱状图：点击上传，长按删除。
+// 文件存在 Application Support/ProfileCards/，元数据存 UserDefaults。
 
 struct ProfileCardItem: Codable, Equatable, Identifiable {
     enum Kind: String, Codable {
@@ -29,8 +31,8 @@ struct ProfileCardItem: Codable, Equatable, Identifiable {
 final class ProfileCardStore: ObservableObject {
     static let shared = ProfileCardStore()
 
-    /// 单条名片体积上限：20MB，避免把缓存目录写爆
-    static let maxBytes = 20 * 1024 * 1024
+    /// 单条名片体积上限：40MB（视频做卡片背景通常比图片大）
+    static let maxBytes = 40 * 1024 * 1024
 
     @Published private(set) var current: ProfileCardItem?
 
@@ -109,16 +111,16 @@ final class ProfileCardStore: ObservableObject {
         current = item
     }
 
-    /// 图片名片缩略图
+    /// 图片名片原图
     func image(for item: ProfileCardItem) -> UIImage? {
         guard !item.isVideo, let url = fileURL(for: item) else { return nil }
         return UIImage(contentsOfFile: url.path)
     }
 
     /// 视频名片首帧（后台线程生成，避免卡主线程）
-    func thumbnail(for item: ProfileCardItem) async -> UIImage? {
+    /// - Parameter size: 期望的最大像素尺寸，卡片背景传实际显示尺寸即可
+    func thumbnail(for item: ProfileCardItem, size: CGSize = CGSize(width: 240, height: 240)) async -> UIImage? {
         guard item.isVideo, let url = fileURL(for: item) else { return nil }
-        let size = CGSize(width: 240, height: 240)
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let asset = AVURLAsset(url: url)
@@ -132,6 +134,110 @@ final class ProfileCardStore: ObservableObject {
                 }
             }
         }
+    }
+}
+
+// MARK: - 卡片背景
+
+/// 名片背景：图片铺满裁切，视频静音循环自动播放。
+/// 未设置名片时返回 nil，由调用方继续用原来的玻璃卡片。
+struct ProfileCardBackdrop: View {
+    let item: ProfileCardItem
+    /// 卡片圆角，用于裁切
+    var cornerRadius: CGFloat = 18
+    /// 设置页/低性能模式下只显示首帧，不播放视频
+    var allowsVideoPlayback: Bool = true
+
+    @State private var still: UIImage?
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                if item.isVideo {
+                    if allowsVideoPlayback, let player {
+                        PlayerLayerView(player: player)
+                    } else if let still {
+                        Image(uiImage: still)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Color.sonicoveGlassFill.opacity(0.5)
+                    }
+                } else if let image = ProfileCardStore.shared.image(for: item) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Color.sonicoveGlassFill.opacity(0.5)
+                }
+
+                // 可读性蒙版：保证昵称、统计数字在任何封面上都能看清
+                LinearGradient(
+                    colors: [.black.opacity(0.18), .black.opacity(0.55)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .task(id: item.id) {
+            if item.isVideo {
+                if allowsVideoPlayback { startPlayback() }
+                still = await ProfileCardStore.shared.thumbnail(
+                    for: item,
+                    size: CGSize(width: 900, height: 900)
+                )
+            }
+        }
+        .onDisappear {
+            player?.pause()
+        }
+    }
+
+    private func startPlayback() {
+        guard let url = ProfileCardStore.shared.fileURL(for: item) else { return }
+        let item = AVPlayerItem(url: url)
+        let newPlayer = AVPlayer(playerItem: item)
+        newPlayer.isMuted = true
+        newPlayer.actionAtItemEnd = .none
+        // 循环播放：单条视频到底后回到起点
+        NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { note in
+            (note.object as? AVPlayerItem)?.seek(to: .zero)
+            newPlayer.play()
+        }
+        player = newPlayer
+        newPlayer.play()
+    }
+}
+
+/// AVPlayerLayer 的 SwiftUI 包装（避免 VideoPlayer 自带的控制条）
+private struct PlayerLayerView: UIViewRepresentable {
+    let player: AVPlayer
+
+    func makeUIView(context: Context) -> PlayerContainerView {
+        let view = PlayerContainerView()
+        view.backgroundColor = .clear
+        view.playerLayer.videoGravity = .resizeAspectFill
+        view.playerLayer.player = player
+        return view
+    }
+
+    func updateUIView(_ uiView: PlayerContainerView, context: Context) {
+        if uiView.playerLayer.player !== player {
+            uiView.playerLayer.player = player
+        }
+    }
+
+    final class PlayerContainerView: UIView {
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 }
 
@@ -237,19 +343,8 @@ struct ProfileCardPreviewSheet: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if item.isVideo, let url = ProfileCardStore.shared.fileURL(for: item) {
-                VideoPlayer(player: AVPlayer(url: url))
-                    .ignoresSafeArea()
-            } else if let image = ProfileCardStore.shared.image(for: item) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .ignoresSafeArea()
-            } else {
-                Text(sonicoveLocalized("名片已丢失", "Card is missing"))
-                    .font(SonicoveFont.appFont(15))
-                    .foregroundStyle(.white)
-            }
+            ProfileCardBackdrop(item: item, cornerRadius: 0, allowsVideoPlayback: true)
+                .ignoresSafeArea()
             VStack {
                 HStack {
                     Spacer()
@@ -266,36 +361,6 @@ struct ProfileCardPreviewSheet: View {
                 }
                 .padding(16)
                 Spacer()
-            }
-        }
-    }
-}
-
-// MARK: - 名片缩略图
-
-/// 名片缩略图：图片直接读文件，视频异步取首帧。
-struct ProfileCardThumbnailView: View {
-    let item: ProfileCardItem
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Color.sonicoveGlassFill.opacity(0.5)
-                Image(systemName: item.isVideo ? "video.fill" : "photo.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveAmber)
-            }
-        }
-        .task(id: item.id) {
-            if item.isVideo {
-                image = await ProfileCardStore.shared.thumbnail(for: item)
-            } else {
-                image = ProfileCardStore.shared.image(for: item)
             }
         }
     }

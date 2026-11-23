@@ -51,7 +51,10 @@ enum PlaylistImportError: LocalizedError {
         case .emptyInput:
             return sonicoveLocalized("请先粘贴歌单链接或歌曲列表", "Paste a playlist link or song list first")
         case .unrecognized:
-            return sonicoveLocalized("没能识别这份内容，请检查歌单链接或 JSON 格式", "Could not recognize this content. Check the link or JSON format")
+            return sonicoveLocalized(
+                "没能识别这份内容。如果是 v.music.163.com / 163cn.tv 短链，请在网易云里打开歌单后复制完整链接再粘贴；也可以直接粘贴「歌名 - 歌手」列表",
+                "Could not recognize this content. If it is a v.music.163.com / 163cn.tv short link, open the playlist in the NetEase app and copy the full link; a \"name - artist\" list also works"
+            )
         case .emptyPlaylist:
             return sonicoveLocalized("歌单里没有可导入的歌曲", "No importable songs in this playlist")
         case .unsupportedPlatform(let name):
@@ -77,6 +80,10 @@ final class PlaylistLinkImporter: ObservableObject {
 
         // 1. 平台链接（分享文案里通常夹着一堆说明文字，只要含域名就按链接处理）
         if let source = Self.platformSource(in: text) { return source }
+
+        // 1.5 短链（v.music.163.com / 163cn.tv / c6.y.qq.com）无法在本地解析出 ID，
+        // 需要用户打开短链后复制「完整链接」再粘贴。
+        if Self.isShortLinkOnly(text) { return nil }
 
         // 2. JSON（以 { 或 [ 开头，或能整体解析成 JSON）
         if let parsed = Self.parseJSON(text) { return parsed }
@@ -105,15 +112,24 @@ final class PlaylistLinkImporter: ObservableObject {
         return nil
     }
 
+    /// 只带短链、没有可解析 ID 的输入
+    static func isShortLinkOnly(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        let isShort = lower.contains("163cn.tv") || lower.contains("v.music.163.com")
+        guard isShort else { return false }
+        return firstInt(in: text, patterns: [#"id=(\d+)"#, #"playlist/(\d+)"#]) == nil
+    }
+
     private static func platformSource(in text: String) -> PlaylistImportSource? {
         let lower = text.lowercased()
-        if lower.contains("163.com") || lower.contains("music.163") || lower.contains("y.music.163") {
+        if lower.contains("163.com") || lower.contains("music.163") || lower.contains("y.music.163")
+            || lower.contains("163cn.tv") || lower.contains("music.163.cn") {
             if let id = firstInt(in: text, patterns: [#"playlist\?id=(\d+)"#, #"playlist/(\d+)"#, #"[?&]id=(\d+)"#]) {
                 return .netease(id: id)
             }
             return nil
         }
-        if lower.contains("y.qq.com") || lower.contains("qq.com/n/ryqq") {
+        if lower.contains("y.qq.com") || lower.contains("qq.com/n/ryqq") || lower.contains("c6.y.qq.com") {
             if let id = firstInt(in: text, patterns: [#"disstid=(\d+)"#, #"playlist/(\d+)"#, #"[?&]id=(\d+)"#, #"taoge/(\d+)"#]) {
                 return .qq(id: id)
             }
@@ -125,6 +141,11 @@ final class PlaylistLinkImporter: ObservableObject {
             }
             return nil
         }
+        // 「分享 XXX 的歌单」这类文案里常常只有 xx 位数字 ID
+        if let id = firstInt(in: text, patterns: [#"playlist[/=](\d+)"#, #"disstid[=:](\d+)"#, #"id[=:](\d+)"#]) {
+            return .netease(id: id)
+        }
+
         // 纯数字：按歌单 ID 处理，优先网易云（Moumusic 的默认行为）
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty, trimmed.allSatisfy({ $0.isNumber }), let id = Int(trimmed), id > 0 {
@@ -241,8 +262,18 @@ final class PlaylistLinkImporter: ObservableObject {
             progress(sonicoveLocalized("正在读取网易云歌单…", "Loading NetEase playlist…"))
             do {
                 songs = try await NetEaseAPI.shared.playlistTracks(id: id)
+                // 部分歌单（尤其含灰色/VIP 曲目）在 eapi 详情里只回传少量曲目，
+                // 这里用公开歌单接口补全，避免“导入成功但只有几首”。
+                if songs.isEmpty {
+                    songs = try await Self.neteaseLegacyPlaylistTracks(id: id)
+                }
             } catch {
-                throw PlaylistImportError.fetchFailed(error.localizedDescription)
+                // 登录态失效或接口异常时再回退到免登录接口，而不是直接失败。
+                if let fallback = try? await Self.neteaseLegacyPlaylistTracks(id: id), !fallback.isEmpty {
+                    songs = fallback
+                } else {
+                    throw PlaylistImportError.fetchFailed(error.localizedDescription)
+                }
             }
             if playlistName.isEmpty {
                 playlistName = sonicoveLocalized("导入歌单 · 网易云 \(id)", "Imported Playlist · NetEase \(id)")
@@ -255,7 +286,13 @@ final class PlaylistLinkImporter: ObservableObject {
             do {
                 songs = try await QQMusicAPI.shared.playlistSongs(listID: id)
             } catch {
-                throw PlaylistImportError.fetchFailed(error.localizedDescription)
+                let message = error.localizedDescription
+                throw PlaylistImportError.fetchFailed(
+                    sonicoveLocalized(
+                        "\(message)（QQ 歌单需要在「我的 → 账号」里先登录 QQ 音乐）",
+                        "\(message) (sign in to QQ Music under Profile → Accounts first)"
+                    )
+                )
             }
             if playlistName.isEmpty {
                 playlistName = sonicoveLocalized("导入歌单 · QQ音乐 \(id)", "Imported Playlist · QQ Music \(id)")
@@ -314,6 +351,27 @@ final class PlaylistLinkImporter: ObservableObject {
             matchedCount: min(matched, uniqueSongs.count),
             unmatchedCount: unmatched
         )
+    }
+
+    /// 免登录的公开歌单接口：`/api/playlist/detail` 一次最多返回 1000 首，
+    /// 与 App 内 eapi 详情互补，专门用来兜住导入时的空结果。
+    static func neteaseLegacyPlaylistTracks(id: Int) async throws -> [Song] {
+        guard let url = URL(string: "https://music.163.com/api/playlist/detail?id=\(id)&n=1000") else {
+            throw PlaylistImportError.fetchFailed("歌单地址无效")
+        }
+        var request = URLRequest(url: url)
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
+        request.setValue("https://music.163.com", forHTTPHeaderField: "Referer")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            throw PlaylistImportError.fetchFailed("接口返回异常")
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw PlaylistImportError.fetchFailed("返回内容无法解析")
+        }
+        let playlist = json["result"] as? [String: Any] ?? [:]
+        let tracks = playlist["tracks"] as? [[String: Any]] ?? []
+        return tracks.compactMap(Song.init(json:))
     }
 
     /// 无平台 ID 的条目：按「歌名 + 歌手」搜索，取最接近的一首。

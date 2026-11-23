@@ -33,6 +33,8 @@ struct ProfileView: View {
     @State private var showCardPicker = false
     @State private var showCardPreview = false
     @State private var showDeleteCardConfirm = false
+    /// 长按柱状图弹出的动作面板（更换 / 删除）
+    @State private var showCardActions = false
     @ObservedObject private var cardStore = ProfileCardStore.shared
     @State private var easterEggStep = 0
     @State private var easterEggPrompt = "点我有惊喜"
@@ -236,6 +238,27 @@ struct ProfileView: View {
             }
         }
         .confirmationDialog(
+            cardStore.current == nil
+                ? sonicoveLocalized("卡片背景", "Card background")
+                : sonicoveLocalized("卡片背景", "Card background"),
+            isPresented: $showCardActions,
+            titleVisibility: .visible
+        ) {
+            Button(cardStore.current == nil
+                   ? sonicoveLocalized("上传图片或视频", "Upload photo or video")
+                   : sonicoveLocalized("更换图片或视频", "Replace photo or video")) {
+                showCardPicker = true
+            }
+            if cardStore.current != nil {
+                Button(sonicoveLocalized("删除卡片背景", "Remove card background"), role: .destructive) {
+                    cardStore.removeCurrent()
+                    SonicoveHaptics.success()
+                    ToastCenter.shared.show(sonicoveLocalized("卡片背景已删除", "Card background removed"))
+                }
+            }
+            Button(sonicoveLocalized("取消", "Cancel"), role: .cancel) {}
+        }
+        .confirmationDialog(
             sonicoveLocalized("删除当前名片？", "Delete this card?"),
             isPresented: $showDeleteCardConfirm,
             titleVisibility: .visible
@@ -300,30 +323,13 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     TextField(isEnglish ? "Nickname" : "自定义昵称", text: $customNickname)
                         .font(SonicoveFont.appFont(17, .semibold))
-                        .foregroundStyle(Color.sonicoveLabel)
+                        .foregroundStyle(cardStore.current == nil ? Color.sonicoveLabel : Color.white)
                         .textFieldStyle(.plain)
                         .lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(profileIdentityText)
-                            .font(SonicoveFont.appFont(12, .medium))
-                            .foregroundStyle(Color.sonicoveSecondary)
-                            .lineLimit(1)
-                        if let card = cardStore.current {
-                            Button {
-                                SonicoveHaptics.tap()
-                                showCardPreview = true
-                            } label: {
-                                ProfileCardThumbnailView(item: card)
-                                    .frame(width: 18, height: 18)
-                                    .clipShape(Circle())
-                                    .overlay {
-                                        Circle().strokeBorder(Color.sonicoveAmber.opacity(0.55), lineWidth: 1)
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(sonicoveLocalized("查看名片", "View card"))
-                        }
-                    }
+                    Text(isEnglish ? "Your Sonicove listening record" : "Sonicove 本机听歌记录")
+                        .font(SonicoveFont.appFont(12, .medium))
+                        .foregroundStyle(cardStore.current == nil ? Color.sonicoveSecondary : Color.white.opacity(0.78))
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 profileCardButton
@@ -349,13 +355,23 @@ struct ProfileView: View {
                 )
             }
 
-            Text(sonicoveLocalized("点击右侧频谱上传名片，长按删除", "Tap the bars to upload a card, long-press to delete"))
+            Text(sonicoveLocalized("右侧频谱：点击上传卡片背景，长按更换或删除", "Bars on the right: tap to set a card background, long-press to change or remove"))
                 .font(SonicoveFont.appFont(10))
                 .foregroundStyle(Color.sonicoveComment.opacity(0.85))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
-        .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
+        .background {
+            ZStack {
+                // 名片作为整张卡片的背景（图片 / 视频），没设置时回落到玻璃底
+                if let card = cardStore.current {
+                    ProfileCardBackdrop(item: card, cornerRadius: 18)
+                } else {
+                    SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .sonicoveCardShadow(radius: 8, y: 3)
     }
 
@@ -674,48 +690,32 @@ struct ProfileView: View {
         .sonicoveCardShadow(radius: 9, y: 3)
     }
 
-    /// ID 行：优先显示已登录平台的 UID，未登录时显示本机
-    private var profileIdentityText: String {
-        if let uid = auth.user?.uid, uid > 0 {
-            return "ID \(uid)"
-        }
-        if qqAuth.isLoggedIn, !qqAuth.rawUin.isEmpty {
-            return "ID \(qqAuth.rawUin)"
-        }
-        if kugouAuth.isLoggedIn, !kugouAuth.userId.isEmpty {
-            return "ID \(kugouAuth.userId)"
-        }
-        return sonicoveLocalized("ID 本机", "ID Local")
-    }
-
     /// ID 右侧的音频柱状图：点击上传名片，长按删除当前名片
     private var profileCardButton: some View {
         Button {
             SonicoveHaptics.tap()
-            showCardPicker = true
-        } label: {
-            ZStack {
-                if let card = cardStore.current {
-                    ProfileCardThumbnailView(item: card)
-                        .frame(width: 30, height: 30)
-                        .clipShape(Circle())
-                        .overlay {
-                            Circle().strokeBorder(Color.sonicoveAmber.opacity(0.6), lineWidth: 1.4)
-                        }
-                } else {
-                    SonicoveAudioBars(animating: player.isPlaying)
-                }
+            if cardStore.current != nil {
+                // 已有名片：点一下看大图，换封面走长按菜单
+                showCardPreview = true
+            } else {
+                showCardPicker = true
             }
-            .frame(width: 36, height: 30)
+        } label: {
+            SonicoveAudioBars(
+                animating: player.isPlaying,
+                tint: cardStore.current == nil ? Color.sonicoveAmber : Color.white.opacity(0.9)
+            )
+            .frame(width: 30, height: 30)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(sonicoveLocalized("上传我的名片", "Upload my card"))
+        .accessibilityLabel(cardStore.current == nil
+                            ? sonicoveLocalized("上传卡片背景", "Upload card background")
+                            : sonicoveLocalized("查看卡片背景", "View card background"))
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.6).onEnded { _ in
-                guard cardStore.current != nil else { return }
                 SonicoveHaptics.tap()
-                showDeleteCardConfirm = true
+                showCardActions = true
             }
         )
     }
