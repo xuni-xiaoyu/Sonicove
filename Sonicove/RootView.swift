@@ -141,6 +141,13 @@ struct RootView: View {
     @AppStorage("sonicove.tabLabelsVisible") private var tabLabelsVisible = true
     @AppStorage("sonicove.tabIconStyle") private var tabIconStyleRaw = SonicoveTabIconStyle.sfSymbols.rawValue
     @State private var tabVisibility = SonicoveTabVisibility.load()
+    // 直接观察 UserDefaults：设置页以半屏 sheet 覆盖时，通知有可能被呈现流程吃掉，
+    // @AppStorage 的变更一定会回到这里，保证「底栏隐藏」立刻生效。
+    @AppStorage("sonicove.tab.discover.visible") private var tabDiscoverVisible = true
+    @AppStorage("sonicove.tab.playlists.visible") private var tabPlaylistsVisible = true
+    @AppStorage("sonicove.tab.library.visible") private var tabLibraryVisible = true
+    @AppStorage("sonicove.tab.profile.visible") private var tabProfileVisible = true
+    @AppStorage("sonicove.tab.search.visible") private var tabSearchVisible = true
     @AppStorage("sonicove.queueOverlayPresented") private var queueOverlayPresented = false
     @AppStorage("sonicove.homeSource") private var homeSourceRaw = SearchProvider.netease.rawValue
     /// 强制高刷新率：用于修复部分页面被系统稳定在 60Hz 的问题。
@@ -163,18 +170,32 @@ struct RootView: View {
         SonicoveTabIconStyle(rawValue: tabIconStyleRaw) ?? .sfSymbols
     }
 
+    /// 当前生效的底栏可见性：以 UserDefaults 为准，兼容旧的 state 快照。
+    private var currentTabVisibility: SonicoveTabVisibility {
+        SonicoveTabVisibility(
+            discover: tabDiscoverVisible,
+            playlists: tabPlaylistsVisible,
+            library: tabLibraryVisible,
+            profile: tabProfileVisible,
+            search: tabSearchVisible
+        )
+    }
+
     private var visibleTabs: [RootTab] {
         if usesStableTabHierarchy {
             return RootTab.bottomTabs
         }
-        return RootTab.bottomTabs.filter { tabVisibility.isVisible($0) }
+        let visibility = currentTabVisibility
+        let filtered = RootTab.bottomTabs.filter { visibility.isVisible($0) }
+        // 至少保留一个 Tab，避免底栏整体消失
+        return filtered.isEmpty ? [.discover] : filtered
     }
 
     private func isTabVisible(_ tab: RootTab) -> Bool {
         if usesStableTabHierarchy {
             return true
         }
-        return tabVisibility.isVisible(tab)
+        return currentTabVisibility.isVisible(tab)
     }
 
     /// Older tab hosts are not safe to mutate while another full-screen
@@ -319,6 +340,11 @@ struct RootView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: SonicoveTabVisibility.didChangeNotification)) { _ in
+            tabVisibility = SonicoveTabVisibility.load()
+            normalizeTabSelection()
+        }
+        .onChange(of: currentTabVisibility) { _ in
+            // UserDefaults 侧变化（设置页写入）也立刻校正选中项
             tabVisibility = SonicoveTabVisibility.load()
             normalizeTabSelection()
         }
@@ -509,7 +535,7 @@ struct RootView: View {
     @available(iOS 26.0, *)
     private func dynamicNativeTabContent(isPadLandscape: Bool) -> some View {
         TabView(selection: $selection) {
-            if tabVisibility.discover {
+            if currentTabVisibility.discover {
                 Tab(value: .discover) {
                     DiscoverView()
                 } label: {
@@ -517,7 +543,7 @@ struct RootView: View {
                 }
             }
 
-            if tabVisibility.playlists {
+            if currentTabVisibility.playlists {
                 Tab(value: .playlists) {
                     PlaylistSquareView()
                 } label: {
@@ -525,7 +551,7 @@ struct RootView: View {
                 }
             }
 
-            if tabVisibility.library {
+            if currentTabVisibility.library {
                 Tab(value: .library) {
                     LibraryView()
                 } label: {
@@ -533,7 +559,7 @@ struct RootView: View {
                 }
             }
 
-            if tabVisibility.profile {
+            if currentTabVisibility.profile {
                 Tab(value: .profile) {
                     ProfileView()
                 } label: {
@@ -541,7 +567,7 @@ struct RootView: View {
                 }
             }
 
-            if tabVisibility.search {
+            if currentTabVisibility.search {
                 Tab(value: .search, role: .search) {
                     SearchView()
                 } label: {

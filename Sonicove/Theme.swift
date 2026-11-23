@@ -456,7 +456,11 @@ final class ThemeStore: ObservableObject {
     func restoreWallpapersIfNeeded() {
         guard !wallpapersRestored else { return }
         wallpapersRestored = true
-        restoreWallpapers()
+        // 壁纸在首帧之后才恢复：用淡入过渡，避免启动瞬间先露出默认背景、
+        // 再“跳”成壁纸造成的闪屏。
+        withAnimation(.easeInOut(duration: 0.32)) {
+            restoreWallpapers()
+        }
     }
 
     /// 壁纸自动恢复：

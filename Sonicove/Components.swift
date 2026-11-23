@@ -187,6 +187,8 @@ struct GlassBackdrop: View {
                 Color(UIColor.systemBackground)
             } else if let image = activeBackgroundImage, showCustomBackground {
                 WallpaperImage(image: image, blurRadius: wallpaperBlur)
+                    .id(image.hashValue)
+                    .transition(.opacity)
                 LinearGradient(colors: wallpaperOverlay, startPoint: .top, endPoint: .bottom)
             } else if showCustomBackground, let activeBackgroundColor {
                 LinearGradient(
@@ -212,6 +214,8 @@ struct GlassBackdrop: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .allowsHitTesting(false)
         }
+        // 壁纸恢复 / 切换时做淡入，去掉启动首帧的硬闪
+        .animation(.easeInOut(duration: 0.3), value: activeBackgroundImage?.hashValue)
         .ignoresSafeArea()
     }
 }
