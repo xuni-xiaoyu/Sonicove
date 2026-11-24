@@ -704,6 +704,8 @@ struct DownloadManagerSheet: View {
     @State private var folderDraft = ""
     @State private var selection: Set<String> = []
     @State private var isSelecting = false
+    /// 两个分页：正在下载 / 已下载
+    @State private var tab = 0
     @State private var confirmDeleteSelection = false
 
     private struct ShareURL: Identifiable {
@@ -715,15 +717,28 @@ struct DownloadManagerSheet: View {
         SonicoveNavigationStack {
             ZStack {
                 GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                if store.records.isEmpty && !batch.isRunning {
-                    emptyState
-                } else {
-                    contentList
+                VStack(spacing: 0) {
+                    Picker("", selection: $tab) {
+                        Text(sonicoveLocalized("正在下载", "Downloading"))
+                            .tag(0)
+                        Text(sonicoveLocalized("已下载", "Downloaded"))
+                            .tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+
+                    if tab == 0 {
+                        downloadingPage
+                    } else {
+                        downloadedPage
+                    }
                 }
             }
             .navigationTitle(isSelecting
                              ? sonicoveLocalized("已选 \(selection.count) 首", "\(selection.count) selected")
-                             : sonicoveLocalized("下载管理", "Downloads"))
+                             : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
         }
@@ -843,13 +858,46 @@ struct DownloadManagerSheet: View {
 
     // MARK: 列表
 
-    private var contentList: some View {
-        List {
-            if batch.isRunning || batch.isPaused {
+    /// 正在下载：当前批量下载进度 + 待下载列表
+    @ViewBuilder
+    private var downloadingPage: some View {
+        if batch.isRunning || batch.isPaused {
+            List {
                 activeDownloadRow
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
+            .sonicoveScrollContentBackgroundHidden()
+            .listStyle(.plain)
+        } else {
+            VStack(spacing: 12) {
+                Image(systemName: "arrow.down.to.line.circle")
+                    .font(.system(size: 48, weight: .light))
+                    .foregroundStyle(Color.sonicoveComment.opacity(0.7))
+                Text(sonicoveLocalized("没有正在下载的任务", "No active downloads"))
+                    .font(SonicoveFont.appFont(16, .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Text(sonicoveLocalized("在歌曲列表点右侧下载按钮开始下载", "Start from any song list"))
+                    .font(SonicoveFont.appFont(12))
+                    .foregroundStyle(Color.sonicoveComment)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// 已下载：完整列表（长按多选、左滑分享 / 删除）
+    @ViewBuilder
+    private var downloadedPage: some View {
+        if store.records.isEmpty {
+            emptyState
+        } else {
+            contentList
+        }
+    }
+
+    /// 已下载列表本体
+    private var contentList: some View {
+        List {
             Section {
                 ForEach(store.records) { record in
                     row(record)

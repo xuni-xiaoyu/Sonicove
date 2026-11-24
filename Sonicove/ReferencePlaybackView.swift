@@ -897,6 +897,8 @@ struct AppleMusicPlaybackControls: View {
 
 struct AppleMusicCompactQueueContent: View {
     @EnvironmentObject private var player: PlayerManager
+    /// 是否正在拖动排序（长按「继续播放」右侧的排序按钮进入）
+    @State private var isReordering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -936,6 +938,30 @@ struct AppleMusicCompactQueueContent: View {
                 Text("\(player.upcomingQueue.count) 首")
                     .font(SonicoveFont.appFont(12, .regular, .monospaced))
                     .foregroundStyle(.white.opacity(0.46))
+                Button {
+                    SonicoveHaptics.tap()
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isReordering.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: isReordering ? "checkmark" : "line.3.horizontal")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(isReordering
+                             ? sonicoveLocalized("完成", "Done")
+                             : sonicoveLocalized("排序", "Reorder"))
+                            .font(SonicoveFont.appFont(12, .semibold))
+                    }
+                    .foregroundStyle(isReordering ? Color.black.opacity(0.76) : .white.opacity(0.8))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        isReordering ? AnyShapeStyle(.white.opacity(0.7)) : AnyShapeStyle(.white.opacity(0.12)),
+                        in: Capsule()
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(player.upcomingQueue.count < 2)
             }
 
             if player.upcomingQueue.isEmpty {
@@ -954,32 +980,32 @@ struct AppleMusicCompactQueueContent: View {
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                            .listRowSpacing(0)
                     }
-                    // 直接拖动整行排序（列表固定为编辑态，右侧显示拖动把手）
-                    .onMove { offsets, destination in
-                        SonicoveHaptics.select()
-                        let upcoming = player.upcomingQueue.prefix(100).map(\.index)
-                        guard let sourceRow = offsets.first, offsets.count == 1,
-                              upcoming.indices.contains(sourceRow) else { return }
-                        let sourceIndex = upcoming[sourceRow]
-                        // destination 是「行位置」，换算成队列里的真实下标
-                        let targetRow = min(destination, upcoming.count)
-                        let targetIndex: Int
-                        if targetRow >= upcoming.count {
-                            targetIndex = player.queue.count
-                        } else {
-                            targetIndex = upcoming[targetRow]
-                        }
-                        player.moveQueueItem(fromQueueIndex: sourceIndex, toQueueIndex: targetIndex)
-                    }
+                    .onMove(perform: moveUpcomingRow)
                 }
                 .listStyle(.plain)
                 .sonicoveScrollContentBackgroundHidden()
-                .environment(\.editMode, .constant(.active))
+                // 只在拖动的那一刻开编辑态：常驻编辑态会让行被系统反复复用/重绘（出现重影、变黑）
+                .environment(\.editMode, .constant(isReordering ? .active : .inactive))
+                .scrollDisabled(false)
                 .frame(maxHeight: .infinity)
             }
         }
         .padding(.top, 6)
+    }
+
+    /// 拖动排序：把「继续播放」里的第 from 行移动到 destination 位置
+    private func moveUpcomingRow(from offsets: IndexSet, to destination: Int) {
+        let upcoming = player.upcomingQueue.prefix(100).map(\.index)
+        guard let sourceRow = offsets.first,
+              upcoming.indices.contains(sourceRow),
+              sourceRow != destination else { return }
+        SonicoveHaptics.select()
+        let sourceIndex = upcoming[sourceRow]
+        let targetRow = min(destination, upcoming.count)
+        let targetIndex = targetRow >= upcoming.count ? player.queue.count : upcoming[targetRow]
+        player.moveQueueItem(fromQueueIndex: sourceIndex, toQueueIndex: targetIndex)
     }
 
     private func modeButton(
