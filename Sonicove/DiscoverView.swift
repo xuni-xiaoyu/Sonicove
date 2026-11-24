@@ -345,9 +345,8 @@ struct DiscoverView: View {
         VStack(alignment: .leading, spacing: 14) {
             // 顶部一行：左边平台胶囊，右边用户头像与工具入口
             HStack(alignment: .center, spacing: 10) {
-                if !hidePlatformPicker {
-                    homePlatformChip
-                }
+                // 平台胶囊是主页唯一切换入口，不受「隐藏顶部平台列表」开关影响
+                homePlatformChip
                 Spacer(minLength: 8)
                 homeProfileButton
                 if !homeHeaderHideSort {
