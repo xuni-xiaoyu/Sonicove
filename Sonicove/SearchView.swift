@@ -84,7 +84,8 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .netease: return "BrandNetease"
         case .qq: return "BrandQQ"
         case .kugou: return "BrandKugou"
-        case .kuwo, .migu: return nil
+        case .kuwo: return "BrandKuwo"
+        case .migu: return "BrandMigu"
         }
     }
 }

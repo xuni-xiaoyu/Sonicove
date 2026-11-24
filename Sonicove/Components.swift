@@ -1691,7 +1691,7 @@ struct SonicovePlatformBadge: View {
             if let imageName = provider.brandImageName {
                 Image(imageName)
                     .resizable()
-                    .scaledToFit()
+                    .scaledToFill()
                     .frame(width: iconSize, height: iconSize)
                     .clipShape(Circle())
             } else {
@@ -1786,8 +1786,9 @@ struct SonicovePlatformMenu: View {
         if let imageName = provider.brandImageName {
             Image(imageName)
                 .resizable()
-                .scaledToFit()
-                .frame(width: 18, height: 18)
+                .scaledToFill()
+                .frame(width: 20, height: 20)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         } else {
             Image(systemName: provider.icon)
                 .font(.system(size: 14, weight: .semibold))
