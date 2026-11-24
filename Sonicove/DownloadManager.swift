@@ -339,6 +339,20 @@ final class DownloadStore: ObservableObject {
 
 // MARK: - 批量下载管理
 
+/// 单曲下载状态（正在下载分页按曲展示）
+struct DownloadTaskItem: Identifiable, Hashable {
+    enum State: String {
+        case waiting
+        case downloading
+        case finished
+        case failed
+    }
+
+    let song: Song
+    var state: State
+    var id: String { song.identityKey }
+}
+
 @MainActor
 final class BatchDownloader: ObservableObject {
     static let shared = BatchDownloader()
@@ -351,6 +365,10 @@ final class BatchDownloader: ObservableObject {
     @Published private(set) var failed = 0
 
     @Published private(set) var isPaused = false
+    /// 本次批量下载的每一首歌及其状态（按曲显示）
+    @Published private(set) var items: [DownloadTaskItem] = []
+    /// 当前正在下载的那首歌的进度（0...1），无进度回调时为 nil
+    @Published private(set) var currentProgress: Double = 0
 
     private var task: Task<Void, Never>?
     private var pendingSongs: [Song]?
@@ -370,6 +388,7 @@ final class BatchDownloader: ObservableObject {
         isPaused = false
         pendingSongs = nil
         pendingQuality = quality
+        items = unique.map { DownloadTaskItem(song: $0, state: .waiting) }
 
         task = Task { [weak self] in
             guard let self else { return }
@@ -384,7 +403,10 @@ final class BatchDownloader: ObservableObject {
                     break
                 }
                 self.currentName = song.name
+                self.currentProgress = 0
+                self.update(song: song, state: .downloading)
                 if self.store().isDownloaded(song) {
+                    self.update(song: song, state: .finished)
                     self.finished += 1
                     continue
                 }
@@ -401,8 +423,11 @@ final class BatchDownloader: ObservableObject {
                         bytes: size,
                         createdAt: Date()
                     ))
+                    self.update(song: song, state: .finished)
+                    self.currentProgress = 1
                 } catch {
                     self.failed += 1
+                    self.update(song: song, state: .failed)
                     SonicoveLogger.shared.log("下载失败：\(song.name) \(error.localizedDescription)", level: .warn)
                 }
                 self.finished += 1
@@ -441,6 +466,12 @@ final class BatchDownloader: ObservableObject {
     }
 
     private func store() -> DownloadStore { DownloadStore.shared }
+
+    /// 更新某首歌在本次任务里的状态
+    private func update(song: Song, state: DownloadTaskItem.State) {
+        guard let index = items.firstIndex(where: { $0.song.identityKey == song.identityKey }) else { return }
+        items[index].state = state
+    }
 
     private static func deduplicated(_ songs: [Song]) -> [Song] {
         var seen = Set<String>()
@@ -858,14 +889,36 @@ struct DownloadManagerSheet: View {
 
     // MARK: 列表
 
-    /// 正在下载：当前批量下载进度 + 待下载列表
+    /// 正在下载：按曲展示每一首的下载状态（不合并成一个进度条）
     @ViewBuilder
     private var downloadingPage: some View {
         if batch.isRunning || batch.isPaused {
             List {
-                activeDownloadRow
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                Section {
+                    ForEach(batch.items) { item in
+                        downloadTaskRow(item)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+                } header: {
+                    HStack {
+                        Text(batch.isPaused
+                             ? sonicoveLocalized("已暂停", "Paused")
+                             : sonicoveLocalized("正在下载 \(batch.finished)/\(batch.total)", "Downloading \(batch.finished)/\(batch.total)"))
+                        Spacer()
+                        Button {
+                            SonicoveHaptics.tap()
+                            batch.isPaused ? batch.resume() : batch.pause()
+                        } label: {
+                            Image(systemName: batch.isPaused ? "play.circle.fill" : "pause.circle.fill")
+                                .font(.system(size: 20))
+                                .foregroundStyle(Color.sonicoveAmber)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .font(SonicoveFont.appFont(12))
+                    .foregroundStyle(Color.sonicoveComment)
+                }
             }
             .sonicoveScrollContentBackgroundHidden()
             .listStyle(.plain)
@@ -950,6 +1003,59 @@ struct DownloadManagerSheet: View {
         .sonicoveScrollContentBackgroundHidden()
         .listStyle(.plain)
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
+    }
+
+    /// 正在下载里的单曲行：图标 + 歌名 + 状态（等待 / 下载中 / 完成 / 失败）
+    private func downloadTaskRow(_ item: DownloadTaskItem) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon(for: item.state))
+                .font(.system(size: 20))
+                .foregroundStyle(color(for: item.state))
+                .frame(width: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.song.name)
+                    .font(SonicoveFont.appFont(14, .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                    .lineLimit(1)
+                Text("\(item.song.artists) · \(statusText(item.state))")
+                    .font(SonicoveFont.appFont(11))
+                    .foregroundStyle(Color.sonicoveComment)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if item.state == .downloading {
+                ProgressView()
+                    .tint(Color.sonicoveAmber)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func icon(for state: DownloadTaskItem.State) -> String {
+        switch state {
+        case .waiting: return "clock"
+        case .downloading: return "arrow.down.circle"
+        case .finished: return "checkmark.circle.fill"
+        case .failed: return "exclamationmark.triangle"
+        }
+    }
+
+    private func color(for state: DownloadTaskItem.State) -> Color {
+        switch state {
+        case .waiting: return Color.sonicoveComment.opacity(0.8)
+        case .downloading: return Color.sonicoveAmber
+        case .finished: return .green
+        case .failed: return .red
+        }
+    }
+
+    private func statusText(_ state: DownloadTaskItem.State) -> String {
+        switch state {
+        case .waiting: return sonicoveLocalized("等待下载", "Waiting")
+        case .downloading: return sonicoveLocalized("正在下载", "Downloading")
+        case .finished: return sonicoveLocalized("已完成", "Done")
+        case .failed: return sonicoveLocalized("下载失败", "Failed")
+        }
     }
 
     private var activeDownloadRow: some View {

@@ -983,10 +983,11 @@ struct AppleMusicCompactQueueContent: View {
                             .listRowSpacing(0)
                     }
                     .onMove(perform: moveUpcomingRow)
+                    .onDelete(perform: deleteUpcomingRow)
                 }
                 .listStyle(.plain)
                 .sonicoveScrollContentBackgroundHidden()
-                // 只在拖动的那一刻开编辑态：常驻编辑态会让行被系统反复复用/重绘（出现重影、变黑）
+                // 排序状态：整行可直接拖动（系统接管，避免自绘把手重叠）
                 .environment(\.editMode, .constant(isReordering ? .active : .inactive))
                 .frame(maxHeight: .infinity)
             }
@@ -994,17 +995,28 @@ struct AppleMusicCompactQueueContent: View {
         .padding(.top, 6)
     }
 
-    /// 拖动排序：把「继续播放」里的第 from 行移动到 destination 位置
+    /// 拖动排序：把「继续播放」里的第 from 行移动到 destination 位置。
+    /// 直接搬运队列里的那一首，其它歌的位置保持不变，避免一次性移动多首造成错位。
     private func moveUpcomingRow(from offsets: IndexSet, to destination: Int) {
         let upcoming = player.upcomingQueue.prefix(100).map(\.index)
         guard let sourceRow = offsets.first,
-              upcoming.indices.contains(sourceRow),
-              sourceRow != destination else { return }
+              upcoming.indices.contains(sourceRow) else { return }
         SonicoveHaptics.select()
         let sourceIndex = upcoming[sourceRow]
-        let targetRow = min(destination, upcoming.count)
-        let targetIndex = targetRow >= upcoming.count ? player.queue.count : upcoming[targetRow]
-        player.moveQueueItem(fromQueueIndex: sourceIndex, toQueueIndex: targetIndex)
+        if destination >= upcoming.count {
+            player.moveQueueItem(fromQueueIndex: sourceIndex, toQueueIndex: player.queue.count)
+        } else {
+            let targetIndex = upcoming[min(max(destination, 0), upcoming.count - 1)]
+            player.moveQueueItem(fromQueueIndex: sourceIndex, toQueueIndex: destination > sourceRow ? targetIndex + 1 : targetIndex)
+        }
+    }
+
+    /// 在排序状态下向左滑可以移除歌曲
+    private func deleteUpcomingRow(at offsets: IndexSet) {
+        let upcoming = player.upcomingQueue.prefix(100).map(\.index)
+        for row in offsets.sorted(by: >) where upcoming.indices.contains(row) {
+            player.removeFromQueue(at: upcoming[row])
+        }
     }
 
     private func modeButton(
