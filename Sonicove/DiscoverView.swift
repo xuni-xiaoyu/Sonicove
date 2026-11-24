@@ -217,7 +217,7 @@ struct DiscoverView: View {
                             onDismiss: { closeHomePlatformMenu() }
                         )
                         .padding(.leading, 16)
-                        .padding(.top, 56)
+                        .padding(.top, 54)
                     }
                 }
             }
@@ -441,6 +441,8 @@ struct DiscoverView: View {
     }
 
     /// 主页平台胶囊：点击在下方展开平台浮层（唯一切换入口）
+    /// 主页左上角的平台图标：圆形玻璃底 + 平台品牌图标，
+    /// 与参考界面顶部的圆形平台标一致（只有图标，没有文字）。
     private var homePlatformChip: some View {
         Button {
             SonicoveHaptics.tap()
@@ -448,34 +450,35 @@ struct DiscoverView: View {
                 showHomePlatformMenu.toggle()
             }
         } label: {
-            HStack(spacing: 6) {
+            ZStack {
                 if let imageName = source.brandImageName {
                     Image(imageName)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 15, height: 15)
+                        .frame(width: 24, height: 24)
+                        .clipShape(Circle())
                 } else {
+                    Circle()
+                        .fill(source.tint)
+                        .frame(width: 26, height: 26)
                     Image(systemName: source.icon)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.white)
                 }
-                Text(LocalizedStringKey(source.rawValue))
-                    .lineLimit(1)
-                    .font(SonicoveFont.appFont(12, .semibold))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Color.sonicoveComment.opacity(0.7))
-                    .rotationEffect(.degrees(showHomePlatformMenu ? 180 : 0))
             }
-            .foregroundStyle(Color.sonicoveComment)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .frame(width: 40, height: 40)
             .background {
-                SonicoveGlass(shape: Capsule())
+                SonicoveGlass(shape: Circle(), forceLiquid: true)
             }
-            .contentShape(Capsule())
+            .overlay {
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Circle())
         }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.94))
-        .accessibilityLabel("切换平台")
+        .buttonStyle(GlassPressButtonStyle(scale: 0.92))
+        .accessibilityLabel(sonicoveLocalized("切换平台", "Switch platform"))
     }
 
     /// 收起平台切换浮层
