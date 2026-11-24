@@ -342,7 +342,28 @@ struct DiscoverView: View {
 
     /// 顶部问候区：大标题 + 刷新按钮
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
+            // 顶部一行：左边平台胶囊，右边用户头像与工具入口
+            HStack(alignment: .center, spacing: 10) {
+                if !hidePlatformPicker {
+                    homePlatformChip
+                }
+                Spacer(minLength: 8)
+                homeProfileButton
+                if !homeHeaderHideSort {
+                    GlassIconButton(systemName: "arrow.up.arrow.down") {
+                        SonicoveHaptics.tap()
+                        showSectionSort = true
+                    }
+                }
+                if !homeHeaderHideRefresh {
+                    GlassIconButton(systemName: "arrow.clockwise") {
+                        SonicoveHaptics.tap()
+                        Task { await load(force: true) }
+                    }
+                }
+            }
+
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 6) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -388,7 +409,7 @@ struct DiscoverView: View {
                                         homePlatformHintDismissed = true
                                         UserDefaults.standard.set(true, forKey: "sonicove.homePlatformHintDismissed")
                                     } label: {
-                                        Text("点右上角可切换平台")
+                                        Text("点左上角可切换平台")
                                             .font(SonicoveFont.appFont(11, .medium))
                                             .foregroundStyle(Color.sonicoveComment)
                                             .fixedSize()
@@ -413,25 +434,7 @@ struct DiscoverView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Spacer()
-                HStack(spacing: 10) {
-                    if !hidePlatformPicker {
-                        homePlatformChip
-                    }
-                    homeProfileButton
-                    if !homeHeaderHideSort {
-                        GlassIconButton(systemName: "arrow.up.arrow.down") {
-                            SonicoveHaptics.tap()
-                            showSectionSort = true
-                        }
-                    }
-                    if !homeHeaderHideRefresh {
-                        GlassIconButton(systemName: "arrow.clockwise") {
-                            SonicoveHaptics.tap()
-                            Task { await load(force: true) }
-                        }
-                    }
-                }
+                Spacer(minLength: 0)
             }
         }
         .padding(.top, isNativeClean ? 4 : 8)
