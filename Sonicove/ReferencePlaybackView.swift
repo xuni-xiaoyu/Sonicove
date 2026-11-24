@@ -988,7 +988,6 @@ struct AppleMusicCompactQueueContent: View {
                 .sonicoveScrollContentBackgroundHidden()
                 // 只在拖动的那一刻开编辑态：常驻编辑态会让行被系统反复复用/重绘（出现重影、变黑）
                 .environment(\.editMode, .constant(isReordering ? .active : .inactive))
-                .scrollDisabled(false)
                 .frame(maxHeight: .infinity)
             }
         }
