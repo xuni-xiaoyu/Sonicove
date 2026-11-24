@@ -441,8 +441,7 @@ struct DiscoverView: View {
     }
 
     /// 主页平台胶囊：点击在下方展开平台浮层（唯一切换入口）
-    /// 主页左上角的平台图标：圆形玻璃底 + 平台品牌图标，
-    /// 与参考界面顶部的圆形平台标一致（只有图标，没有文字）。
+    /// 主页左上角的平台图标：与右上角用户头像同尺寸的圆形玻璃钮。
     private var homePlatformChip: some View {
         Button {
             SonicoveHaptics.tap()
@@ -450,32 +449,7 @@ struct DiscoverView: View {
                 showHomePlatformMenu.toggle()
             }
         } label: {
-            ZStack {
-                if let imageName = source.brandImageName {
-                    Image(imageName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 24, height: 24)
-                        .clipShape(Circle())
-                } else {
-                    Circle()
-                        .fill(source.tint)
-                        .frame(width: 26, height: 26)
-                    Image(systemName: source.icon)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                }
-            }
-            .frame(width: 40, height: 40)
-            .background {
-                SonicoveGlass(shape: Circle(), forceLiquid: true)
-            }
-            .overlay {
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(Circle())
+            SonicovePlatformBadge(provider: source)
         }
         .buttonStyle(GlassPressButtonStyle(scale: 0.92))
         .accessibilityLabel(sonicoveLocalized("切换平台", "Switch platform"))

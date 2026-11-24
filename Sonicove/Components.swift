@@ -1675,6 +1675,52 @@ struct ToastView: View {
     }
 }
 
+// MARK: - 平台圆形图标
+
+/// 圆形品牌图标：玻璃圆底 + 平台图标，尺寸与右上角用户头像一致（38pt + 4pt 内边距）。
+/// 没有内置品牌图的平台（酷我 / 咪咕）用平台主色圆底 + 白色符号。
+struct SonicovePlatformBadge: View {
+    let provider: SearchProvider
+    /// 图标内容尺寸（默认 24，与头像大小匹配）
+    var iconSize: CGFloat = 24
+    /// true 时用玻璃圆底（主页 / 歌单页顶部），false 时不加底
+    var showsGlass: Bool = true
+
+    var body: some View {
+        ZStack {
+            if let imageName = provider.brandImageName {
+                Image(imageName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: iconSize, height: iconSize)
+                    .clipShape(Circle())
+            } else {
+                Circle()
+                    .fill(provider.tint)
+                    .frame(width: iconSize + 2, height: iconSize + 2)
+                Image(systemName: provider.icon)
+                    .font(.system(size: iconSize * 0.55, weight: .semibold))
+                    .foregroundStyle(Color.white)
+            }
+        }
+        .frame(width: 38, height: 38)
+        .overlay {
+            if showsGlass {
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+        }
+        .padding(showsGlass ? 4 : 0)
+        .background {
+            if showsGlass {
+                SonicoveGlass(shape: Circle(), forceLiquid: true)
+            }
+        }
+        .clipShape(Circle())
+    }
+}
+
 // MARK: - 平台切换浮层
 
 /// 平台切换浮层：整块玻璃面板 + 平台列表，当前平台右侧打勾。

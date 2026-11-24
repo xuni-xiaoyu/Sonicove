@@ -350,40 +350,17 @@ struct LibraryView: View {
         .padding(.top, 4)
     }
 
-    /// 平台切换按钮：品牌图标 + 平台名，和搜索页 / 精选页的胶囊样式统一。
+    /// 平台切换按钮：与主页一致的圆形品牌图标（同用户头像尺寸）。
     private var libraryPlatformButton: some View {
         Button {
             SonicoveHaptics.tap()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
-                showLibraryPlatformMenu = true
+                showLibraryPlatformMenu.toggle()
             }
         } label: {
-            HStack(spacing: 6) {
-                if let imageName = source.brandImageName {
-                    Image(imageName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 15, height: 15)
-                } else {
-                    Image(systemName: source.icon)
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                Text(LocalizedStringKey(source.rawValue))
-                    .lineLimit(1)
-                    .font(SonicoveFont.appFont(12, .semibold))
-                    .foregroundStyle(Color.sonicoveComment)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Color.sonicoveComment.opacity(0.7))
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
-            .background {
-                SonicoveGlass(shape: Capsule())
-            }
-            .contentShape(Capsule())
+            SonicovePlatformBadge(provider: SearchProvider(rawValue: source.rawValue) ?? .netease)
         }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+        .buttonStyle(GlassPressButtonStyle(scale: 0.92))
         .accessibilityLabel("切换平台")
     }
 
@@ -410,46 +387,6 @@ struct LibraryView: View {
         case .kugou: return "酷狗云端歌单"
         }
     }
-
-    private var libraryPlatformMenu: some View {
-        Menu {
-            ForEach(libraryProviders) { candidate in
-                Button {
-                    SonicoveHaptics.tap()
-                    guard source != candidate else { return }
-                    source = candidate
-                } label: {
-                    Label(LocalizedStringKey(candidate.rawValue), systemImage: candidate == source ? "checkmark" : candidate.icon)
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if let imageName = source.brandImageName {
-                    Image(imageName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 15, height: 15)
-                } else {
-                    Image(systemName: source.icon)
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                Text(LocalizedStringKey(source.rawValue))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-            }
-            .font(SonicoveFont.appFont(12, .semibold))
-            .foregroundStyle(Color.sonicoveComment)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background {
-                SonicoveGlass(shape: Capsule())
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.94))
-    }
-
 
     private var playlistsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
