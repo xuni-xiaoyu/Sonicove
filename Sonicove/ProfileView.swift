@@ -17,8 +17,6 @@ struct ProfileView: View {
 
     @State private var showHistory = false
 
-    /// 统一账号登录面板（网易云 + QQ 音乐整合）
-    @State private var showAccountHub = false
     /// 设置页（外观 + 歌词翻译等）
     @State private var showSettings = false
     /// 手动检查更新
@@ -33,6 +31,17 @@ struct ProfileView: View {
     @State private var showCardPicker = false
     @State private var showCardPreview = false
     @State private var showDeleteCardConfirm = false
+    /// 「平台显示」在账号音源与同步面板里的展开状态
+    @State private var profilePlatformExpanded = false
+    /// 头像 / 功能宫格点「账号」时的提示态（账号面板固定在顶部）
+    @State private var profilePlatformFocused = false
+    // 账号音源与同步：各平台登录弹窗与退出确认
+    @State private var showNeteaseLogin = false
+    @State private var showQQLogin = false
+    @State private var showKugouLogin = false
+    @State private var confirmNeteaseLogout = false
+    @State private var confirmQQLogout = false
+    @State private var confirmKugouLogout = false
     /// 长按柱状图弹出的动作面板（更换 / 删除）
     @State private var showCardActions = false
     @ObservedObject private var cardStore = ProfileCardStore.shared
@@ -217,6 +226,43 @@ struct ProfileView: View {
                 avatarStore.save(data: data)
             }
         }
+        .sheet(isPresented: $showNeteaseLogin) {
+            LoginView()
+                .environmentObject(theme)
+                .environmentObject(auth)
+        }
+        .sheet(isPresented: $showQQLogin) {
+            QQLoginSheet()
+                .environmentObject(theme)
+        }
+        .sheet(isPresented: $showKugouLogin) {
+            KugouLoginSheet()
+                .environmentObject(theme)
+        }
+        .confirmationDialog("退出网易云登录？", isPresented: $confirmNeteaseLogout, titleVisibility: .visible) {
+            Button("退出登录", role: .destructive) {
+                auth.logout()
+                WebLoginDataCleaner.clearNetEase()
+                ToastCenter.shared.show("已退出网易云账号")
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog("退出 QQ 音乐？", isPresented: $confirmQQLogout, titleVisibility: .visible) {
+            Button("退出登录", role: .destructive) {
+                qqAuth.logout()
+                WebLoginDataCleaner.clearQQMusic()
+                ToastCenter.shared.show("已退出 QQ 音乐")
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog("退出酷狗音乐？", isPresented: $confirmKugouLogout, titleVisibility: .visible) {
+            Button("退出登录", role: .destructive) {
+                kugouAuth.logout()
+                WebLoginDataCleaner.clearKugou()
+                ToastCenter.shared.show("已退出酷狗音乐")
+            }
+            Button("取消", role: .cancel) {}
+        }
         .sheet(isPresented: $showCardPicker) {
             ProfileCardPicker { data, kind, duration in
                 if cardStore.save(data: data, kind: kind, duration: duration) != nil {
@@ -392,64 +438,216 @@ struct ProfileView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // MARK: - 账号音源与同步（固定显示）
+
+    /// 账号音源与同步面板：各平台固定列出，点平台行登录 / 退出；
+    /// 「平台显示」收在这一组的最后一行，点按后展开勾选。
     private var accountEntryCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "person.2.badge.gearshape")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveAmber)
+                Text(sonicoveLocalized("账号音源与同步", "Accounts & Sync"))
+                    .font(SonicoveFont.appFont(16, .bold))
+                    .foregroundStyle(Color.sonicoveLabel)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
+
+            neteaseAccountRow
+            accountRowDivider
+            qqAccountRow
+            accountRowDivider
+            kugouAccountRow
+            accountRowDivider
+            platformDisplayRow
+
+            Text(sonicoveLocalized(
+                "点已登录的平台可退出登录或同步歌单；「平台显示」决定首页与歌单页可切换哪些平台。",
+                "Tap a signed-in platform to sign out. Platforms controls which platforms appear elsewhere."
+            ))
+            .font(SonicoveFont.appFont(11))
+            .foregroundStyle(Color.sonicoveComment)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 14)
+        }
+        .background {
+            SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.sonicoveAmber.opacity(profilePlatformFocused ? 0.65 : 0), lineWidth: 1.5)
+                .allowsHitTesting(false)
+        }
+        .sonicoveCardShadow(radius: 8, y: 3)
+    }
+
+    /// 头像 / 宫格点到「账号」时：让账号面板轻微高亮，避免看不出入口在哪
+    private func focusProfileAccounts() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            profilePlatformFocused = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            withAnimation(.easeOut(duration: 0.3)) {
+                profilePlatformFocused = false
+            }
+        }
+    }
+
+    private var accountRowDivider: some View {
+        Rectangle()
+            .fill(Color.sonicoveLabel.opacity(0.08))
+            .frame(height: 1)
+            .padding(.leading, 66)
+    }
+
+    private var neteaseAccountRow: some View {
+        accountPlatformRow(
+            brand: "BrandNetease",
+            title: sonicoveLocalized("网易云音乐", "NetEase Cloud Music"),
+            subtitle: auth.isLoggedIn
+                ? (auth.user?.nickname ?? sonicoveLocalized("已登录", "Signed in"))
+                : sonicoveLocalized("未登录 · 同步歌单与播放记录", "Not signed in"),
+            isLoggedIn: auth.isLoggedIn,
+            action: {
+                if auth.isLoggedIn { confirmNeteaseLogout = true } else { showNeteaseLogin = true }
+            }
+        )
+    }
+
+    private var qqAccountRow: some View {
+        accountPlatformRow(
+            brand: "BrandQQ",
+            title: sonicoveLocalized("QQ 音乐", "QQ Music"),
+            subtitle: qqAuth.isLoggedIn
+                ? sonicoveLocalized("已登录", "Signed in")
+                : sonicoveLocalized("未登录 · 同步账号资料", "Not signed in"),
+            isLoggedIn: qqAuth.isLoggedIn,
+            action: {
+                if qqAuth.isLoggedIn { confirmQQLogout = true } else { showQQLogin = true }
+            }
+        )
+    }
+
+    private var kugouAccountRow: some View {
+        accountPlatformRow(
+            brand: "BrandKugou",
+            title: sonicoveLocalized("酷狗音乐", "Kugou Music"),
+            subtitle: kugouAuth.isLoggedIn
+                ? sonicoveLocalized("已登录", "Signed in")
+                : sonicoveLocalized("未登录 · 同步账号资料", "Not signed in"),
+            isLoggedIn: kugouAuth.isLoggedIn,
+            action: {
+                if kugouAuth.isLoggedIn { confirmKugouLogout = true } else { showKugouLogin = true }
+            }
+        )
+    }
+
+    private func accountPlatformRow(
+        brand: String,
+        title: String,
+        subtitle: String,
+        isLoggedIn: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
         Button {
             SonicoveHaptics.tap()
-            showAccountHub = true
+            action()
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "person.crop.circle.badge.checkmark")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveAmber)
-                    .frame(width: 28)
+            HStack(spacing: 14) {
+                Image(brand)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 34, height: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(accountEntryTitle)
+                    Text(title)
                         .font(SonicoveFont.appFont(15, .semibold))
                         .foregroundStyle(Color.sonicoveLabel)
-                    Text(accountEntrySubtitle)
-                        .font(SonicoveFont.appFont(11))
+                    Text(subtitle)
+                        .font(SonicoveFont.appFont(12))
                         .foregroundStyle(Color.sonicoveComment)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
+                if isLoggedIn {
+                    Text(sonicoveLocalized("已登录", "Signed in"))
+                        .font(SonicoveFont.appFont(11, .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
+                }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveComment.opacity(0.65))
+                    .foregroundStyle(Color.sonicoveComment.opacity(0.55))
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .background {
-                SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.99))
+    }
+
+    /// 平台显示：点按展开，勾选要在 App 内显示 / 可切换的平台
+    private var platformDisplayRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                SonicoveHaptics.select()
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    profilePlatformExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
+                        .frame(width: 34, height: 34)
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sonicoveLocalized("平台显示", "Platforms"))
+                            .font(SonicoveFont.appFont(15, .semibold))
+                            .foregroundStyle(Color.sonicoveLabel)
+                        Text(profilePlatformSummary)
+                            .font(SonicoveFont.appFont(12))
+                            .foregroundStyle(Color.sonicoveComment)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: profilePlatformExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveComment.opacity(0.55))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
             }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .buttonStyle(GlassPressButtonStyle(scale: 0.99))
+
+            if profilePlatformExpanded {
+                PlatformPreferencePicker()
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.98))
-        .sonicoveCardShadow(radius: 8, y: 3)
     }
 
-    private var accountEntryTitle: String {
-        auth.isLoggedIn || qqAuth.isLoggedIn || kugouAuth.isLoggedIn
-            ? sonicoveLocalized("账号", "Accounts")
-            : sonicoveLocalized("账号登录", "Sign in")
-    }
-
-    private var accountEntrySubtitle: String {
-        var parts: [String] = []
-        if let name = auth.user?.nickname, !name.isEmpty { parts.append("网易云 · \(name)") }
-        if qqAuth.isLoggedIn { parts.append("QQ音乐") }
-        if kugouAuth.isLoggedIn { parts.append("酷狗音乐") }
-        if parts.isEmpty {
-            return sonicoveLocalized("登录网易云 / QQ音乐 / 酷狗，同步歌单与收藏", "Sign in to NetEase, QQ Music or Kugou")
-        }
-        return parts.joined(separator: " · ")
+    private var profilePlatformSummary: String {
+        let names = platformPrefs.enabledSearchProviders.map(\.rawValue)
+        return names.isEmpty
+            ? sonicoveLocalized("选择要显示的平台", "Choose platforms")
+            : names.joined(separator: " / ")
     }
 
     private var userCard: some View {
         VStack(spacing: 16) {
             Button {
                 SonicoveHaptics.tap()
-                // 统一账号面板：网易云 + QQ 音乐登录整合在一起
-                showAccountHub = true
+                // 登录入口统一在「账号音源与同步」面板里
+                focusProfileAccounts()
             } label: {
                 HStack(spacing: 14) {
                     // 头像：主题渐变描边环
@@ -594,7 +792,8 @@ struct ProfileView: View {
                 }
                 featureCell(icon: hasVisibleAccountLogin ? "checkmark.seal.fill" : "globe", title: isEnglish ? "Accounts and Sign-in" : "账号与登录", subtitle: hasVisibleAccountLogin ? accountStatusLine : (isEnglish ? "Sign in to \(displayPlatformSummary)" : "登录 \(platformPrefs.summaryText)")) {
                     SonicoveHaptics.tap()
-                    showAccountHub = true
+                    // 账号面板已固定显示在页面顶部，这里只做定位提示
+                    focusProfileAccounts()
                 }
             }
         }
@@ -1557,11 +1756,6 @@ struct SettingsView: View {
             ThirdPartySourceManagerSheet()
                 .environmentObject(theme)
         }
-        .sheet(isPresented: $showAccountHub) {
-            AccountHubSheet()
-                .environmentObject(auth)
-                .environmentObject(theme)
-        }
         .alert("检查更新", isPresented: $showUpdateResult, presenting: updateResult) { result in
             switch result {
             case .update(let info):
@@ -1702,8 +1896,6 @@ struct SettingsView: View {
         if showAccountSettings || showAppearanceSettings || showPlatformSettings {
             SettingsCatalogGroup {
                 if showAppearanceSettings { appearanceSection }
-                if showAppearanceSettings && showPlatformSettings { catalogDivider }
-                if showPlatformSettings { platformSection }
             }
         }
     }
