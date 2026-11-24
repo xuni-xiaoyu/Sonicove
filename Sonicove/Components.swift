@@ -1674,3 +1674,72 @@ struct ToastView: View {
             .allowsHitTesting(false)
     }
 }
+
+// MARK: - 平台切换浮层
+
+/// 平台切换浮层：贴在平台按钮下方展开的圆角玻璃菜单。
+/// 结构与交互与 Moumusic 的长按平台菜单一致：品牌图标 + 平台名，当前平台右侧打勾。
+struct SonicovePlatformMenu: View {
+    let providers: [SearchProvider]
+    let current: SearchProvider
+    var onSelect: (SearchProvider) -> Void
+    var onDismiss: () -> Void
+
+    private let width: CGFloat = 216
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(providers) { provider in
+                Button {
+                    SonicoveHaptics.select()
+                    onSelect(provider)
+                    onDismiss()
+                } label: {
+                    HStack(spacing: 12) {
+                        providerMark(provider)
+                        Text(LocalizedStringKey(provider.rawValue))
+                            .font(SonicoveFont.appFont(15))
+                            .foregroundStyle(Color.sonicoveLabel)
+                        Spacer(minLength: 12)
+                        if provider == current {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Color.sonicoveAmber)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(width: width, alignment: .leading)
+        .padding(.vertical, 6)
+        .background {
+            SonicoveGlass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous), forceLiquid: true)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .sonicoveCardShadow(radius: 14, y: 6)
+        .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .topLeading)))
+    }
+
+    @ViewBuilder
+    private func providerMark(_ provider: SearchProvider) -> some View {
+        if let imageName = provider.brandImageName {
+            Image(imageName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 18, height: 18)
+        } else {
+            Image(systemName: provider.icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.sonicoveAmber)
+                .frame(width: 18, height: 18)
+        }
+    }
+}

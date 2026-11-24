@@ -183,6 +183,31 @@ struct LibraryView: View {
             .refreshable {
                 await refreshCurrentSource(force: true)
             }
+            .overlay(alignment: .topLeading) {
+                if showLibraryPlatformMenu {
+                    ZStack(alignment: .topLeading) {
+                        Color.black.opacity(0.001)
+                            .ignoresSafeArea()
+                            .onTapGesture { closeLibraryPlatformMenu() }
+                        SonicovePlatformMenu(
+                            providers: platformPrefs.enabledSearchProviders.compactMap { provider in
+                                LibraryProvider(rawValue: provider.rawValue) == nil ? nil : provider
+                            },
+                            current: SearchProvider(rawValue: source.rawValue) ?? .netease,
+                            onSelect: { provider in
+                                guard let mapped = LibraryProvider(rawValue: provider.rawValue) else { return }
+                                guard mapped != source else { return }
+                                source = mapped
+                                // 同步主页平台，保持两边一致
+                                homeSourceRaw = provider.rawValue
+                            },
+                            onDismiss: { closeLibraryPlatformMenu() }
+                        )
+                        .padding(.leading, 16)
+                        .padding(.top, 56)
+                    }
+                }
+            }
         }
         .task {
             source = platformPrefs.ensureVisible(source)
@@ -260,17 +285,6 @@ struct LibraryView: View {
                 .environmentObject(player)
                 .modifier(SonicoveProfileSheetBackground())
         }
-        .confirmationDialog("音乐库平台", isPresented: $showLibraryPlatformMenu, titleVisibility: .visible) {
-            ForEach(libraryProviders) { candidate in
-                Button {
-                    SonicoveHaptics.tap()
-                    guard source != candidate else { return }
-                    source = candidate
-                } label: {
-                    Label(LocalizedStringKey(candidate.rawValue), systemImage: candidate == source ? "checkmark" : candidate.icon)
-                }
-            }
-        }
         .sonicoveNavigationDestination(for: LibraryRoute.self) { route in
             libraryDestination(route)
         }
@@ -338,16 +352,10 @@ struct LibraryView: View {
 
     /// 平台切换按钮：品牌图标 + 平台名，和搜索页 / 精选页的胶囊样式统一。
     private var libraryPlatformButton: some View {
-        Menu {
-            ForEach(libraryProviders) { candidate in
-                Button {
-                    SonicoveHaptics.tap()
-                    guard source != candidate else { return }
-                    source = candidate
-                } label: {
-                    Label(LocalizedStringKey(candidate.rawValue),
-                          systemImage: candidate == source ? "checkmark" : candidate.icon)
-                }
+        Button {
+            SonicoveHaptics.tap()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                showLibraryPlatformMenu = true
             }
         } label: {
             HStack(spacing: 6) {
@@ -377,6 +385,13 @@ struct LibraryView: View {
         }
         .buttonStyle(GlassPressButtonStyle(scale: 0.94))
         .accessibilityLabel("切换平台")
+    }
+
+    /// 收起平台切换浮层
+    private func closeLibraryPlatformMenu() {
+        withAnimation(.easeOut(duration: 0.16)) {
+            showLibraryPlatformMenu = false
+        }
     }
 
     /// 歌单页跟随主页选择平台（只在对应平台已启用时生效）

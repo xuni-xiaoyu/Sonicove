@@ -200,8 +200,26 @@ struct DiscoverView: View {
                 }
             }
             .sonicoveScrollIndicatorsHidden()
-            .confirmationDialog("主页平台", isPresented: $showHomePlatformMenu, titleVisibility: .visible) {
-                homePlatformSelectionMenu
+            .overlay(alignment: .topLeading) {
+                if showHomePlatformMenu {
+                    ZStack(alignment: .topLeading) {
+                        // 点空白处收起
+                        Color.black.opacity(0.001)
+                            .ignoresSafeArea()
+                            .onTapGesture { closeHomePlatformMenu() }
+                        SonicovePlatformMenu(
+                            providers: homeProviders,
+                            current: source,
+                            onSelect: { provider in
+                                guard provider != source else { return }
+                                homeSourceRaw = provider.rawValue
+                            },
+                            onDismiss: { closeHomePlatformMenu() }
+                        )
+                        .padding(.leading, 16)
+                        .padding(.top, 56)
+                    }
+                }
             }
             .task(id: "\(source.rawValue)-\(homeRenderingPaused)-\(homeReloadToken)") {
                 guard !homeRenderingPaused else { return }
@@ -386,7 +404,9 @@ struct DiscoverView: View {
                         LongPressGesture(minimumDuration: 0.55)
                             .onEnded { _ in
                                 SonicoveHaptics.select()
-                                showHomePlatformMenu = true
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                                    showHomePlatformMenu = true
+                                }
                             }
                     )
                     if !homeHideUsername {
@@ -425,6 +445,13 @@ struct DiscoverView: View {
         }
         .padding(.top, isNativeClean ? 4 : 8)
         .frame(minHeight: homeGreetingHeight > 0 ? homeGreetingHeight : nil, alignment: .top)
+    }
+
+    /// 收起平台切换浮层
+    private func closeHomePlatformMenu() {
+        withAnimation(.easeOut(duration: 0.16)) {
+            showHomePlatformMenu = false
+        }
     }
 
     /// 主页右上角的“我的”入口，复用我的页面头像并保持液态玻璃边框。
@@ -1397,21 +1424,6 @@ struct DiscoverView: View {
     }
 
     @ViewBuilder
-    private var homePlatformSelectionMenu: some View {
-        let current = SearchProvider(rawValue: homeSourceRaw) ?? homeProviders.first ?? .netease
-        ForEach(homeProviders) { provider in
-            Button {
-                SonicoveHaptics.select()
-                homeSourceRaw = provider.rawValue
-            } label: {
-                Label(LocalizedStringKey(provider.rawValue), systemImage: provider == current ? "checkmark" : provider.icon)
-            }
-        }
-    }
-
-    // MARK: - 歌单广场（官方分类 + 双列网格）
-
-    /// 官方歌单分类：全部 + 热门分类（接口失败时用内置兜底）
     private var catChips: [String] {
         if playlistCats.isEmpty {
             return ["全部", "华语", "流行", "经典", "摇滚", "民谣", "电子", "影视原声", "ACG", "怀旧", "欧美", "日韩", "粤语", "古风", "轻音乐", "治愈", "学习", "运动", "夜晚"]
@@ -2001,8 +2013,22 @@ struct DiscoverView: View {
             snapshot.topArtists = topArtists
             snapshot.personalized = personalized
         case .kuwo, .migu:
-            // 附加目录平台没有首页聚合接口，首页榜单/推荐留空，搜索与歌单页照常可用。
-            snapshot.dailySongs = []
+            // 酷我 / 咪咕 没有聚合首页接口：用热门歌曲 + 热门歌单把首页填满。
+            if source == .kuwo {
+                async let daily: [Song] = (try? await AdditionalCatalogSearchAPI.searchKuwo(
+                    keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
+                async let lists: [Playlist] = (try? await AdditionalCatalogSearchAPI.searchKuwoPlaylists(
+                    keyword: sonicoveLocalized("热门", "Hot"), limit: 18)) ?? []
+                snapshot.dailySongs = await daily
+                snapshot.personalized = await lists
+            } else {
+                async let daily: [Song] = (try? await AdditionalCatalogSearchAPI.searchMigu(
+                    keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
+                async let lists: [Playlist] = (try? await AdditionalCatalogSearchAPI.searchMiguPlaylists(
+                    keyword: sonicoveLocalized("热门", "Hot"), limit: 18)) ?? []
+                snapshot.dailySongs = await daily
+                snapshot.personalized = await lists
+            }
         }
         return snapshot
     }
