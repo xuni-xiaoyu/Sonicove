@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import MediaPlayer
 import UIKit
 
@@ -1001,6 +1002,8 @@ private struct AppleMusicCompactQueueRow: View {
 
     let index: Int
     let song: Song
+    /// 当前正在拖动的歌曲标识（用于拖动排序）
+    @State private var draggingKey: String?
 
     var body: some View {
         Button {
@@ -1026,6 +1029,25 @@ private struct AppleMusicCompactQueueRow: View {
                 Text(song.formattedDuration)
                     .font(SonicoveFont.appFont(11, .regular, .monospaced))
                     .foregroundStyle(.white.opacity(0.36))
+
+                // 三横杠把手：长按拖动调整播放顺序
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .frame(width: 30, height: 40)
+                    .contentShape(Rectangle())
+                    .onDrag {
+                        draggingKey = song.identityKey
+                        return NSItemProvider(object: song.identityKey as NSString)
+                    }
+                    .onDrop(
+                        of: [.text],
+                        delegate: CompactQueueDropDelegate(
+                            targetIndex: index,
+                            draggingKey: $draggingKey,
+                            player: player
+                        )
+                    )
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())
@@ -1448,5 +1470,33 @@ private struct MiniLyricsPreview: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 播放器内队列拖动排序
+
+/// 拖动三横杠把歌曲移动到目标行：实时交换，播放不中断。
+private struct CompactQueueDropDelegate: DropDelegate {
+    let targetIndex: Int
+    @Binding var draggingKey: String?
+    let player: PlayerManager
+
+    func dropEntered(info: DropInfo) {
+        guard let key = draggingKey,
+              let from = player.queue.firstIndex(where: { $0.identityKey == key }),
+              from != targetIndex else { return }
+        let destination = targetIndex > from ? targetIndex + 1 : targetIndex
+        withAnimation(.easeInOut(duration: 0.18)) {
+            player.moveQueue(from: IndexSet(integer: from), to: destination)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingKey = nil
+        return true
     }
 }

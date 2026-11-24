@@ -2071,12 +2071,12 @@ struct QQTopListDetailView: View {
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: 0)
                                 }
-                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     guard !filteredTracks.isEmpty else { return }
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                             }
                             .listRowBackground(Color.clear)
                             .padding(.vertical, 8)
@@ -2185,12 +2185,12 @@ struct QQPlaylistSongsSheet: View {
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: 0)
                                 }
-                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     guard !filteredTracks.isEmpty else { return }
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                             }
                             .listRowBackground(Color.clear)
                             .padding(.vertical, 8)
@@ -2288,12 +2288,12 @@ struct DailySongsSheet: View {
                                 SonicoveHaptics.tap()
                                 player.play(songs: filteredSongs, startAt: 0)
                             }
-                            SonicoveDownloadButton(songs: playlistSongsForDownload)
                             GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                 guard !filteredSongs.isEmpty else { return }
                                 SonicoveHaptics.tap()
                                 player.play(songs: filteredSongs, startAt: Int.random(in: 0..<filteredSongs.count))
                             }
+                            SonicoveDownloadButton(songs: playlistSongsForDownload)
                         }
                         .listRowBackground(Color.clear)
                         .padding(.vertical, 8)
@@ -2438,12 +2438,12 @@ struct TopListDetailView: View {
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: 0)
                                 }
-                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     guard !filteredTracks.isEmpty else { return }
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                             }
                             .listRowBackground(Color.clear)
                             .padding(.vertical, 8)
@@ -2585,12 +2585,12 @@ struct KugouTopListDetailView: View {
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: 0)
                                 }
-                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     guard !filteredTracks.isEmpty else { return }
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                             }
                             .listRowBackground(Color.clear)
                             .padding(.vertical, 8)

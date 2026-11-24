@@ -440,12 +440,12 @@ struct LocalPlaylistDetailSheet: View {
                                     guard !songs.isEmpty else { return }
                                     player.play(songs: songs, startAt: 0)
                                 }
-                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     let songs = visibleSongs.map(\.element)
                                     guard !songs.isEmpty else { return }
                                     player.play(songs: songs.shuffled(), startAt: 0)
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                             }
                         }
                         .listRowBackground(Color.clear)

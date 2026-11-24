@@ -35,6 +35,8 @@ struct ProfileView: View {
     @State private var profilePlatformExpanded = false
     /// 头像 / 功能宫格点「账号」时的提示态（账号面板固定在顶部）
     @State private var profilePlatformFocused = false
+    /// 下载管理面板
+    @State private var showDownloadManager = false
     // 账号音源与同步：各平台登录弹窗与退出确认
     @State private var showNeteaseLogin = false
     @State private var showQQLogin = false
@@ -193,6 +195,7 @@ struct ProfileView: View {
                     }
                     customAvatarCard
                     accountEntryCard
+                    downloadManagementCard
                     profileVersionFooter
                 }
                 .padding(.horizontal, isNativeClean ? 24 : 16)
@@ -225,6 +228,10 @@ struct ProfileView: View {
             WallpaperPhotoPicker(allowsMultiple: false) { data in
                 avatarStore.save(data: data)
             }
+        }
+        .sheet(isPresented: $showDownloadManager) {
+            DownloadManagerSheet()
+                .environmentObject(theme)
         }
         .sheet(isPresented: $showNeteaseLogin) {
             LoginView()
@@ -488,6 +495,37 @@ struct ProfileView: View {
     }
 
     /// 头像 / 宫格点到「账号」时：让账号面板轻微高亮，避免看不出入口在哪
+    /// 下载管理入口：蓝色圆形下载图标 + 右侧箭头
+    private var downloadManagementCard: some View {
+        Button {
+            SonicoveHaptics.tap()
+            showDownloadManager = true
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Color.white, Color(red: 0.15, green: 0.51, blue: 0.96))
+                    .frame(width: 34, height: 34)
+                Text(sonicoveLocalized("下载管理", "Downloads"))
+                    .font(SonicoveFont.appFont(16, .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveComment.opacity(0.6))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 15)
+            .background {
+                SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.98))
+        .sonicoveCardShadow(radius: 8, y: 3)
+    }
+
     private func focusProfileAccounts() {
         withAnimation(.easeInOut(duration: 0.2)) {
             profilePlatformFocused = true

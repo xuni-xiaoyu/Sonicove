@@ -187,11 +187,11 @@ struct ArtistHomeSheet: View {
                         SonicoveHaptics.tap()
                         player.play(songs: displayedHotSongs, startAt: 0)
                     }
-                    SonicoveDownloadButton(songs: playlistSongsForDownload)
                     GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                         SonicoveHaptics.tap()
                         player.play(songs: displayedHotSongs.shuffled(), startAt: 0)
                     }
+                    SonicoveDownloadButton(songs: playlistSongsForDownload)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 2)
