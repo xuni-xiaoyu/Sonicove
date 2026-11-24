@@ -148,12 +148,32 @@ struct ProfileView: View {
             }
             Spacer()
             HStack(spacing: 10) {
+                appearanceToggleButton
                 GlassIconButton(systemName: "gearshape.fill", forceLiquid: true) {
                     openSettings()
                 }
             }
         }
         .padding(.top, 8)
+    }
+
+    /// 标题右侧的深浅色切换：跟随系统 → 浅色 → 深色 循环
+    private var appearanceToggleButton: some View {
+        GlassIconButton(systemName: themeMode.icon, forceLiquid: true) {
+            SonicoveHaptics.select()
+            withAnimation(.easeInOut(duration: 0.2)) {
+                themeModeRaw = nextAppearanceMode.rawValue
+            }
+        }
+        .accessibilityLabel(sonicoveLocalized("切换外观", "Toggle appearance"))
+    }
+
+    private var nextAppearanceMode: SonicoveThemeMode {
+        switch themeMode {
+        case .system: return .light
+        case .light: return .dark
+        case .dark: return .system
+        }
     }
 
     private var appleHeader: some View {
@@ -163,6 +183,7 @@ struct ProfileView: View {
                     .font(SonicoveFont.appFont(38, .bold))
                     .foregroundStyle(Color.sonicoveLabel)
                 Spacer(minLength: 12)
+                appearanceToggleButton
                 GlassIconButton(systemName: "gearshape", forceLiquid: true) {
                     openSettings()
                 }
@@ -196,6 +217,7 @@ struct ProfileView: View {
                     customAvatarCard
                     accountEntryCard
                     downloadManagementCard
+                    appearanceCard
                     profileVersionFooter
                 }
                 .padding(.horizontal, isNativeClean ? 24 : 16)
@@ -523,6 +545,38 @@ struct ProfileView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassPressButtonStyle(scale: 0.98))
+        .sonicoveCardShadow(radius: 8, y: 3)
+    }
+
+    /// 外观：跟随系统 / 浅色 / 深色（原设置页的「主题模式」，移到这里）
+    private var appearanceCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "circle.lefthalf.filled")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Text(sonicoveLocalized("外观", "Appearance"))
+                    .font(SonicoveFont.appFont(16, .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Spacer(minLength: 8)
+            }
+            Picker("外观", selection: $themeModeRaw) {
+                ForEach(SonicoveThemeMode.allCases) { mode in
+                    Text(LocalizedStringKey(mode.title)).tag(mode.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .tint(Color.sonicoveAmber)
+
+            Text(sonicoveLocalized("外观设置会同步应用、播放器和设置页面。", "Appearance applies to the app, player and settings."))
+                .font(SonicoveFont.appFont(11))
+                .foregroundStyle(Color.sonicoveComment)
+        }
+        .padding(16)
+        .background {
+            SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .sonicoveCardShadow(radius: 8, y: 3)
     }
 
@@ -2552,13 +2606,6 @@ struct SettingsView: View {
 
             if appearanceExpanded {
             VStack(alignment: .leading, spacing: 14) {
-                Picker("主题模式", selection: $themeModeRaw) {
-                    ForEach(SonicoveThemeMode.allCases) { mode in
-                        Text(LocalizedStringKey(mode.title)).tag(mode.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-
                 Picker("语言", selection: $languageRaw) {
                     ForEach(AppLanguage.allCases) { language in
                         Text(language.title).tag(language.rawValue)
