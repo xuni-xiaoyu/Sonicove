@@ -61,6 +61,8 @@ struct LibraryView: View {
 
     @State private var showHistory = false
     @State private var showLibraryPlatformMenu = false
+    /// 主页当前平台：歌单页跟随它，和 Moumusic 的 followGlobalPlatform 一致
+    @AppStorage("sonicove.homeSource") private var homeSourceRaw = SearchProvider.netease.rawValue
     @State private var showProfile = false
     @State private var showSectionSort = false
     @State private var showSyncedPlaylistSort = false
@@ -153,11 +155,7 @@ struct LibraryView: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: isNativeClean ? 30 : 24) {
-                if isNativeClean {
-                        appleHeader
-                    } else {
-                        header
-                    }
+                libraryTopBar
                     // 板块按用户自定义顺序渲染（可拖拽排序）
                     ForEach(libraryOrder, id: \.self) { key in
                         switch key {
@@ -182,9 +180,16 @@ struct LibraryView: View {
                 .sonicoveAdaptiveContentWidth()
             }
             .sonicoveScrollIndicatorsHidden()
+            .refreshable {
+                await refreshCurrentSource(force: true)
+            }
         }
         .task {
             source = platformPrefs.ensureVisible(source)
+            followGlobalPlatform()
+        }
+        .onChange(of: homeSourceRaw) { _ in
+            followGlobalPlatform()
         }
         .task(id: source) {
             await refreshCurrentSource(force: false)
@@ -291,17 +296,13 @@ struct LibraryView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 4) {
-                    libraryTitleButton
-                    Text(librarySubtitle)
-                        .font(SonicoveFont.appFont(13))
-                        .foregroundStyle(Color.sonicoveComment)
-                }
-                Spacer()
-                HStack(spacing: 10) {
+    /// 顶部：当前平台（点按切换）+ 我的入口 + 排序入口，下方大标题。
+    /// 结构与 Moumusic 的 libraryTopBar 一致（他那边是 PlatformHeaderBar + 大标题）。
+    private var libraryTopBar: some View {
+        VStack(alignment: .leading, spacing: isNativeClean ? 14 : 18) {
+            HStack(spacing: 12) {
+                libraryPlatformButton
+                Spacer(minLength: 0)
                 SonicoveProfileShortcutButton {
                     showProfile = true
                 }
@@ -315,40 +316,76 @@ struct LibraryView: View {
                         showSyncedPlaylistSort = true
                     }
                 }
-                }
             }
-        }
-        .padding(.top, 8)
-    }
 
-    private var appleHeader: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .center) {
-                libraryTitleButton
-                Spacer(minLength: 12)
-                SonicoveProfileShortcutButton {
-                    showProfile = true
-                }
-                if !hideSortButton {
-                    GlassIconButton(systemName: "arrow.up.arrow.down", forceLiquid: isNativeClean) {
-                        SonicoveHaptics.tap()
-                        showSectionSort = true
-                    }
-                    GlassIconButton(systemName: "list.number", forceLiquid: isNativeClean) {
-                        SonicoveHaptics.tap()
-                        showSyncedPlaylistSort = true
-                    }
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("音乐库")
+                    .font(SonicoveFont.appFont(isNativeClean ? 34 : 30, .bold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Text(librarySubtitle)
+                    .font(SonicoveFont.appFont(12, .medium))
+                    .foregroundStyle(Color.sonicoveComment)
+                    .lineLimit(1)
             }
-            Text(librarySubtitle)
-                .font(SonicoveFont.appFont(12, .medium))
-                .foregroundStyle(Color.sonicoveComment)
-                .lineLimit(1)
-            Rectangle()
-                .fill(Color.sonicoveLabel.opacity(0.10))
-                .frame(height: 1)
+            if isNativeClean {
+                Rectangle()
+                    .fill(Color.sonicoveLabel.opacity(0.10))
+                    .frame(height: 1)
+            }
         }
         .padding(.top, 4)
+    }
+
+    /// 平台切换按钮：品牌图标 + 平台名，和搜索页 / 精选页的胶囊样式统一。
+    private var libraryPlatformButton: some View {
+        Menu {
+            ForEach(libraryProviders) { candidate in
+                Button {
+                    SonicoveHaptics.tap()
+                    guard source != candidate else { return }
+                    source = candidate
+                } label: {
+                    Label(LocalizedStringKey(candidate.rawValue),
+                          systemImage: candidate == source ? "checkmark" : candidate.icon)
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if let imageName = source.brandImageName {
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 15, height: 15)
+                } else {
+                    Image(systemName: source.icon)
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                Text(LocalizedStringKey(source.rawValue))
+                    .lineLimit(1)
+                    .font(SonicoveFont.appFont(12, .semibold))
+                    .foregroundStyle(Color.sonicoveComment)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.sonicoveComment.opacity(0.7))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background {
+                SonicoveGlass(shape: Capsule())
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+        .accessibilityLabel("切换平台")
+    }
+
+    /// 歌单页跟随主页选择平台（只在对应平台已启用时生效）
+    private func followGlobalPlatform() {
+        guard let provider = SearchProvider(rawValue: homeSourceRaw),
+              let mapped = LibraryProvider(rawValue: provider.rawValue) else { return }
+        if source != mapped, platformPrefs.isEnabled(mapped) {
+            source = mapped
+        }
     }
 
     private var librarySubtitle: String {
@@ -359,22 +396,6 @@ struct LibraryView: View {
         }
     }
 
-    private var libraryTitleButton: some View {
-        Text("音乐库")
-            .font(SonicoveFont.appFont(isNativeClean ? 34 : 30, .bold))
-            .foregroundStyle(Color.sonicoveLabel)
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.55)
-                    .onEnded { _ in
-                        guard libraryProviders.count > 1 else { return }
-                        SonicoveHaptics.select()
-                        showLibraryPlatformMenu = true
-                    }
-            )
-    }
-
-    /// 与搜索页和歌单精选页一致的右上角快捷平台菜单。
     private var libraryPlatformMenu: some View {
         Menu {
             ForEach(libraryProviders) { candidate in

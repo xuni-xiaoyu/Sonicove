@@ -54,18 +54,6 @@ struct LocalMusicSection: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("新建本地歌单")
                 .help("新建本地歌单")
-                // 歌单链接导入：把平台歌单链接 / JSON / 「歌名 - 歌手」文本转成本地歌单
-                Button {
-                    SonicoveHaptics.tap()
-                    showImport = true
-                } label: {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.sonicoveAmber)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("导入歌单链接")
-                .help("导入歌单链接")
                 Button {
                     showPlaylistOrder = true
                 } label: {
@@ -89,6 +77,12 @@ struct LocalMusicSection: View {
                 Text("选择两个或三个平台，合并同步到一个本地歌单")
                     .font(SonicoveFont.appFont(11))
                     .foregroundStyle(Color.sonicoveComment)
+                // 歌单链接导入：平台歌单链接 / 歌单 JSON / 「歌名 - 歌手」文本
+                GlassButton(title: "粘贴或导入歌单", systemName: "square.and.arrow.down") {
+                    SonicoveHaptics.tap()
+                    showImport = true
+                }
+                .padding(.top, 4)
             }
             if !syncMessage.isEmpty {
                 Text(syncMessage)
@@ -206,8 +200,8 @@ struct LocalMusicSection: View {
 
     private func sync(targets: Set<SyncTarget>) async {
         guard !syncing else { return }
-        guard !targets.isEmpty else {
-            ToastCenter.shared.show("至少选择一个平台")
+        guard targets.count >= 2 else {
+            ToastCenter.shared.show("至少选择两个平台")
             return
         }
         syncing = true
@@ -338,7 +332,7 @@ fileprivate struct SyncPlatformPicker: View {
     let onConfirm: () -> Void
 
     private var canConfirm: Bool {
-        !selectedTargets.isEmpty
+        selectedTargets.count >= 2
     }
 
     var body: some View {
@@ -362,7 +356,7 @@ fileprivate struct SyncPlatformPicker: View {
                 } header: {
                     Text("同步平台")
                 } footer: {
-                    Text(LocalizedStringKey(canConfirm ? "可同步单个平台，也可以同时合并多个平台的喜欢歌曲。" : "至少选择一个平台。"))
+                    Text(LocalizedStringKey(canConfirm ? "所选平台的喜欢歌曲会合并到同一个本地歌单。" : "至少选择两个平台。"))
                 }
             }
             .navigationTitle("一键同步歌单")
