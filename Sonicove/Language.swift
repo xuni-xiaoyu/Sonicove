@@ -25,6 +25,8 @@ func sonicovePlatformName(_ provider: SearchProvider) -> String {
     case .netease: return sonicoveLocalized("网易云音乐", "NetEase Cloud Music")
     case .qq: return sonicoveLocalized("QQ音乐", "QQ Music")
     case .kugou: return sonicoveLocalized("酷狗音乐", "Kugou Music")
+    case .kuwo: return sonicoveLocalized("酷我音乐", "Kuwo Music")
+    case .migu: return sonicoveLocalized("咪咕音乐", "Migu Music")
     }
 }
 

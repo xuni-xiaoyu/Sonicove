@@ -471,6 +471,7 @@ struct PlaylistSquareView: View {
         case .netease: return sonicoveLocalized("推荐歌单暂时没有内容", "No NetEase playlists available")
         case .qq: return sonicoveLocalized("QQ音乐热门歌单暂时没有内容", "No QQ Music playlists available")
         case .kugou: return sonicoveLocalized("酷狗歌单广场暂时没有内容", "No Kugou playlists available")
+        case .kuwo, .migu: return sonicoveLocalized("歌单暂时没有内容", "No playlists available")
         }
     }
 
@@ -519,6 +520,16 @@ struct PlaylistSquareView: View {
                 loadedPlaylists = category.id == PlaylistSquareCategory.all.id
                     ? try await KugouMusicAPI.shared.recommendPlaylists(limit: 12)
                     : try await KugouMusicAPI.shared.playlists(categoryID: category.remoteID ?? 0, limit: 30)
+            case .kuwo:
+                loadedPlaylists = try await AdditionalCatalogSearchAPI.searchKuwoPlaylists(
+                    keyword: category.name == "全部" ? "热门" : category.name,
+                    limit: 30
+                )
+            case .migu:
+                loadedPlaylists = try await AdditionalCatalogSearchAPI.searchMiguPlaylists(
+                    keyword: category.name == "全部" ? "热门" : category.name,
+                    limit: 30
+                )
             }
             guard isCurrent(requestedID, source: requestedSource, categoryID: category.id) else { return }
             playlists = loadedPlaylists
@@ -637,6 +648,9 @@ struct PlaylistSquareView: View {
                 loadedCategories = try await QQMusicAPI.shared.playlistCategories()
             case .kugou:
                 loadedCategories = try await KugouMusicAPI.shared.playlistCategories()
+            case .kuwo, .migu:
+                // 附加平台不提供分类列表，只保留「全部」
+                loadedCategories = [.all]
             }
         } catch {
             loadedCategories = [.all]
@@ -673,6 +687,10 @@ struct PlaylistSquareView: View {
             case .kugou:
                 // 酷狗歌单搜索接口不稳定，分类浏览保持可用。
                 results = []
+            case .kuwo:
+                results = (try? await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: keyword, limit: 30)) ?? []
+            case .migu:
+                results = (try? await AdditionalCatalogSearchAPI.searchMiguPlaylists(keyword: keyword, limit: 30)) ?? []
             }
             guard !Task.isCancelled, requestedSource == source else { return }
             searchResults = results

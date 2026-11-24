@@ -775,6 +775,7 @@ struct DiscoverView: View {
         case .netease: return neteaseTopLists.count
         case .qq: return qqTopLists.count
         case .kugou: return kugouTopLists.count
+        case .kuwo, .migu: return 0
         }
     }
 
@@ -788,6 +789,7 @@ struct DiscoverView: View {
         case .netease: return !topLists.isEmpty
         case .qq: return !qqTopLists.isEmpty
         case .kugou: return !kugouTopLists.isEmpty
+        case .kuwo, .migu: return false
         }
     }
 
@@ -1532,6 +1534,8 @@ struct DiscoverView: View {
         case .netease: return "推荐歌单"
         case .qq: return "QQ音乐热门歌单"
         case .kugou: return "歌单广场"
+        case .kuwo: return "酷我音乐歌单"
+        case .migu: return "咪咕音乐歌单"
         }
     }
 
@@ -1543,6 +1547,7 @@ struct DiscoverView: View {
         case .netease: return "推荐歌单暂时没有内容"
         case .qq: return "QQ音乐热门歌单暂未加载成功\n请稍后重试"
         case .kugou: return "歌单广场暂时没有内容"
+        case .kuwo, .migu: return "歌单暂时没有内容"
         }
     }
 
@@ -1738,6 +1743,10 @@ struct DiscoverView: View {
                     results = try await QQMusicAPI.shared.searchPlaylists(keyword: keyword, limit: 30)
                 case .kugou:
                     results = []
+                case .kuwo:
+                    results = (try? await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: keyword, limit: 30)) ?? []
+                case .migu:
+                    results = (try? await AdditionalCatalogSearchAPI.searchMiguPlaylists(keyword: keyword, limit: 30)) ?? []
                 }
                 guard !Task.isCancelled else { return }
                 playlistSearchResults = results
@@ -1757,6 +1766,10 @@ struct DiscoverView: View {
             return sonicoveLocalized("搜索 QQ 音乐歌单", "Search QQ Music playlists")
         case .kugou:
             return ""
+        case .kuwo:
+            return sonicoveLocalized("搜索酷我音乐歌单", "Search Kuwo playlists")
+        case .migu:
+            return sonicoveLocalized("搜索咪咕音乐歌单", "Search Migu playlists")
         }
     }
 
@@ -1987,6 +2000,9 @@ struct DiscoverView: View {
             snapshot.newAlbums = newAlbums
             snapshot.topArtists = topArtists
             snapshot.personalized = personalized
+        case .kuwo, .migu:
+            // 附加目录平台没有首页聚合接口，首页榜单/推荐留空，搜索与歌单页照常可用。
+            snapshot.dailySongs = []
         }
         return snapshot
     }
@@ -2339,6 +2355,8 @@ struct DailySongsSheet: View {
                 } else {
                     refreshed = try await KugouMusicAPI.shared.searchSongs(keyword: "热门歌曲", limit: 30)
                 }
+            case .kuwo, .migu:
+                refreshed = []
             }
             guard !refreshed.isEmpty else { throw SonicoveDailyRecommendError.empty }
             displayedSongs = refreshed
@@ -2941,6 +2959,10 @@ private struct HomeUnifiedSearchSheet: View {
             return (try? await QQMusicAPI.shared.searchSongs(keyword: keyword, limit: 30)) ?? []
         case .kugou:
             return (try? await KugouMusicAPI.shared.searchSongs(keyword: keyword, limit: 30)) ?? []
+        case .kuwo:
+            return (try? await AdditionalCatalogSearchAPI.searchKuwo(keyword: keyword, limit: 30)) ?? []
+        case .migu:
+            return (try? await AdditionalCatalogSearchAPI.searchMigu(keyword: keyword, limit: 30)) ?? []
         }
     }
 
