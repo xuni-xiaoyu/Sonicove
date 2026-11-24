@@ -36,8 +36,6 @@ struct ProfileView: View {
     /// 长按柱状图弹出的动作面板（更换 / 删除）
     @State private var showCardActions = false
     @ObservedObject private var cardStore = ProfileCardStore.shared
-    @State private var easterEggStep = 0
-    @State private var easterEggPrompt = "点我有惊喜"
     @AppStorage("sonicove.profile.customNickname") private var customNickname = ""
     @ObservedObject private var avatarStore = SonicoveAvatarStore.shared
     @ObservedObject private var qqAuth = QQMusicAuth.shared
@@ -185,8 +183,7 @@ struct ProfileView: View {
                         header
                     }
                     customAvatarCard
-                    communityCard
-                    easterEggCard
+                    accountEntryCard
                     profileVersionFooter
                 }
                 .padding(.horizontal, isNativeClean ? 24 : 16)
@@ -395,43 +392,56 @@ struct ProfileView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var easterEggCard: some View {
+    private var accountEntryCard: some View {
         Button {
             SonicoveHaptics.tap()
-            switch easterEggStep {
-            case 0:
-                easterEggStep = 1
-                easterEggPrompt = ["再点一下", "求你了，再点一下", "哥哥我要来了"].randomElement() ?? "再点一下"
-            case 1:
-                easterEggStep = 2
-                easterEggPrompt = ["最后一下！！", "马上出来了！！", "啊啊我要来了"].randomElement() ?? "最后一下！！"
-            default:
-                NotificationCenter.default.post(name: .sonicoveEasterEggRequested, object: nil)
-                easterEggStep = 0
-                easterEggPrompt = "点我有惊喜"
-            }
+            showAccountHub = true
         } label: {
-            HStack(spacing: 11) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 15, weight: .semibold))
+            HStack(spacing: 12) {
+                Image(systemName: "person.crop.circle.badge.checkmark")
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.sonicoveAmber)
                     .frame(width: 28)
-                Text(easterEggPrompt)
-                    .font(SonicoveFont.appFont(14, .semibold))
-                    .foregroundStyle(Color.sonicoveLabel)
-                Spacer()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(accountEntryTitle)
+                        .font(SonicoveFont.appFont(15, .semibold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                    Text(accountEntrySubtitle)
+                        .font(SonicoveFont.appFont(11))
+                        .foregroundStyle(Color.sonicoveComment)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.sonicoveComment.opacity(0.65))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 13)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
             .background {
                 SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(GlassPressButtonStyle(scale: 0.98))
+        .sonicoveCardShadow(radius: 8, y: 3)
+    }
+
+    private var accountEntryTitle: String {
+        auth.isLoggedIn || qqAuth.isLoggedIn || kugouAuth.isLoggedIn
+            ? sonicoveLocalized("账号", "Accounts")
+            : sonicoveLocalized("账号登录", "Sign in")
+    }
+
+    private var accountEntrySubtitle: String {
+        var parts: [String] = []
+        if let name = auth.user?.nickname, !name.isEmpty { parts.append("网易云 · \(name)") }
+        if qqAuth.isLoggedIn { parts.append("QQ音乐") }
+        if kugouAuth.isLoggedIn { parts.append("酷狗音乐") }
+        if parts.isEmpty {
+            return sonicoveLocalized("登录网易云 / QQ音乐 / 酷狗，同步歌单与收藏", "Sign in to NetEase, QQ Music or Kugou")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var userCard: some View {
@@ -721,37 +731,6 @@ struct ProfileView: View {
     }
 
     /// 我的页底部交流群入口
-    private var communityCard: some View {
-        Button {
-            SonicoveHaptics.tap()
-            if let url = URL(string: "https://t.me/+k8oYhsIU4sgzOTM1") {
-                UIApplication.shared.open(url)
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "person.2.fill")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Color.sonicoveHighlight)
-                    .frame(width: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("交流群")
-                            .font(SonicoveFont.appFont(14, .semibold))
-                            .foregroundStyle(Color.sonicoveLabel)
-                    }
-                Spacer()
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveComment)
-            }
-            .padding(16)
-            .background {
-                SonicoveGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            }
-        }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.98))
-        .sonicoveCardShadow(radius: 9, y: 3)
-    }
-
     private var profileVersionFooter: some View {
         Text(appVersionText)
             .font(SonicoveFont.appFont(11))
@@ -1665,9 +1644,8 @@ struct SettingsView: View {
         dismiss()
     }
 
-    private var showAccountSettings: Bool {
-        settingsMatches("账号 登录 网易云 QQ 酷狗")
-    }
+    /// 账号登录已移到「我的」页，设置里不再提供入口
+    private var showAccountSettings: Bool { false }
 
     private var settingsSearchField: some View {
         HStack(spacing: 10) {
@@ -1723,8 +1701,6 @@ struct SettingsView: View {
     private var coreSettingsGroup: some View {
         if showAccountSettings || showAppearanceSettings || showPlatformSettings {
             SettingsCatalogGroup {
-                if showAccountSettings { accountSection }
-                if showAccountSettings && (showAppearanceSettings || showPlatformSettings) { catalogDivider }
                 if showAppearanceSettings { appearanceSection }
                 if showAppearanceSettings && showPlatformSettings { catalogDivider }
                 if showPlatformSettings { platformSection }
@@ -2248,34 +2224,6 @@ struct SettingsView: View {
         }
     }
 
-    private var accountSection: some View {
-        Button {
-            SonicoveHaptics.tap()
-            showAccountHub = true
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "person.crop.circle.badge.checkmark")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveAmber)
-                    .frame(width: 30)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(sonicoveLocalized("账号登录", "Account sign-in"))
-                        .font(SonicoveFont.appFont(15, .semibold))
-                        .foregroundStyle(Color.sonicoveLabel)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveComment.opacity(0.65))
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 14)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.98))
-    }
-
-    /// 校验扩展名并安装字体（asCopy 返回的 URL 已在沙盒内，可直接读取）
     private func installFont(from url: URL) {
         let ext = url.pathExtension.lowercased()
         guard ["ttf", "otf", "ttc"].contains(ext) else {

@@ -25,6 +25,11 @@ struct QueueView: View {
                                     player.removeFromQueue(at: index)
                                 }
                             }
+                            // 拖动排序：调整后续播放顺序
+                            .onMove { offsets, destination in
+                                SonicoveHaptics.select()
+                                player.moveQueue(from: offsets, to: destination)
+                            }
                         }
                     }
                     .sonicoveScrollContentBackgroundHidden()
@@ -35,6 +40,10 @@ struct QueueView: View {
             .navigationTitle("播放队列")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    EditButton()
+                        .tint(Color.sonicoveAmber)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button(role: .destructive) {

@@ -1681,8 +1681,8 @@ struct ToastView: View {
 /// 没有内置品牌图的平台（酷我 / 咪咕）用平台主色圆底 + 白色符号。
 struct SonicovePlatformBadge: View {
     let provider: SearchProvider
-    /// 图标内容尺寸（默认 24，与头像大小匹配）
-    var iconSize: CGFloat = 24
+    /// 图标内容尺寸：与右上角用户头像一致（38pt）
+    var iconSize: CGFloat = 38
     /// true 时用玻璃圆底（主页 / 歌单页顶部），false 时不加底
     var showsGlass: Bool = true
 

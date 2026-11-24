@@ -499,6 +499,22 @@ final class PlayerManager: NSObject, ObservableObject {
         jumpToOrderPosition(index)
     }
 
+    /// 拖动排序播放队列：保持当前歌曲不变，并同步修正当前索引与随机播放顺序。
+    func moveQueue(from offsets: IndexSet, to destination: Int) {
+        guard !queue.isEmpty else { return }
+        let currentIdentity = queue.indices.contains(currentIndex) ? queue[currentIndex].identityKey : nil
+        var moved = queue
+        moved.move(fromOffsets: offsets, toOffset: destination)
+        guard moved != queue else { return }
+        queue = moved
+        if let currentIdentity, let newIndex = queue.firstIndex(where: { $0.identityKey == currentIdentity }) {
+            currentIndex = newIndex
+        }
+        // 随机模式下按新顺序重建播放序列，避免排序后跳歌
+        buildPlayOrder()
+        savePersistedPlaybackState()
+    }
+
     func removeFromQueue(at index: Int) {
         guard queue.indices.contains(index), queue.count > 1 else { return }
         let removedID = queue[index].id
