@@ -499,6 +499,24 @@ final class PlayerManager: NSObject, ObservableObject {
         jumpToOrderPosition(index)
     }
 
+    /// 把队列里的某一首移动到目标下标之前（目标 = 队列末尾时追加到最后）。
+    /// 与 moveQueue 的区别：这里直接给「队列真实下标」，供播放器内按 upcoming 行位置拖动的场景使用。
+    func moveQueueItem(fromQueueIndex source: Int, toQueueIndex target: Int) {
+        guard queue.indices.contains(source) else { return }
+        let currentIdentity = queue.indices.contains(currentIndex) ? queue[currentIndex].identityKey : nil
+        var moved = queue
+        let song = moved.remove(at: source)
+        let insertAt = max(0, min(target > source ? target - 1 : target, moved.count))
+        moved.insert(song, at: insertAt)
+        guard moved.map(\.identityKey) != queue.map(\.identityKey) else { return }
+        queue = moved
+        if let currentIdentity, let newIndex = queue.firstIndex(where: { $0.identityKey == currentIdentity }) {
+            currentIndex = newIndex
+        }
+        buildPlayOrder()
+        savePersistedPlaybackState()
+    }
+
     /// 拖动排序播放队列：保持当前歌曲不变，并同步修正当前索引与随机播放顺序。
     func moveQueue(from offsets: IndexSet, to destination: Int) {
         guard !queue.isEmpty else { return }

@@ -245,11 +245,26 @@ final class DownloadStore: ObservableObject {
         load()
     }
 
-    /// 下载目录：应用 Documents/Downloads，开启文件共享后可通过「文件」App 访问
+    /// 自定义下载目录（相对 Documents 的子目录名，默认 Downloads）
+    static let folderKey = "sonicove.downloads.folder"
+    @Published private(set) var folderName: String = UserDefaults.standard.string(forKey: DownloadStore.folderKey) ?? "Downloads"
+
+    /// 修改下载目录名（只允许简单文件夹名，避免路径穿越）
+    func setFolderName(_ name: String) {
+        let cleaned = name
+            .replacingOccurrences(of: "/", with: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        folderName = cleaned
+        UserDefaults.standard.set(cleaned, forKey: Self.folderKey)
+        objectWillChange.send()
+    }
+
+    /// 下载目录：应用 Documents/<自定义目录>，开启文件共享后可通过「文件」App 访问
     func directory() -> URL {
         let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        let dir = base.appendingPathComponent("Downloads", isDirectory: true)
+        let dir = base.appendingPathComponent(folderName, isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
@@ -269,6 +284,33 @@ final class DownloadStore: ObservableObject {
         records.removeAll { $0.identityKey == record.identityKey }
         records.insert(record, at: 0)
         save()
+    }
+
+    /// 把外部导入的音频复制进下载目录，并登记为一条下载记录
+    @discardableResult
+    func importFile(from url: URL) -> Bool {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let name = url.lastPathComponent
+        let destination = directory().appendingPathComponent(name)
+        do {
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.copyItem(at: url, to: destination)
+        } catch {
+            return false
+        }
+        let size = (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? Int) ?? 0
+        add(record: DownloadRecord(
+            identityKey: "local-\(name)-\(size)",
+            name: (name as NSString).deletingPathExtension,
+            artists: sonicoveLocalized("本地文件", "Local file"),
+            album: "",
+            fileName: name,
+            quality: sonicoveLocalized("本地", "Local"),
+            bytes: size,
+            createdAt: Date()
+        ))
+        return true
     }
 
     func isDownloaded(_ song: Song) -> Bool {
@@ -308,7 +350,11 @@ final class BatchDownloader: ObservableObject {
     @Published private(set) var currentName = ""
     @Published private(set) var failed = 0
 
+    @Published private(set) var isPaused = false
+
     private var task: Task<Void, Never>?
+    private var pendingSongs: [Song]?
+    private var pendingQuality: SonicoveDownloadQuality?
 
     private init() {}
 
@@ -321,11 +367,22 @@ final class BatchDownloader: ObservableObject {
         finished = 0
         failed = 0
         isRunning = true
+        isPaused = false
+        pendingSongs = nil
+        pendingQuality = quality
 
         task = Task { [weak self] in
             guard let self else { return }
             for song in unique {
                 if Task.isCancelled { break }
+                if self.isPaused {
+                    // 暂停：把当前及剩余歌曲留到「继续」时接着下载
+                    if let startIndex = unique.firstIndex(of: song) {
+                        self.pendingSongs = Array(unique[startIndex...])
+                    }
+                    self.pendingQuality = quality
+                    break
+                }
                 self.currentName = song.name
                 if self.store().isDownloaded(song) {
                     self.finished += 1
@@ -359,10 +416,28 @@ final class BatchDownloader: ObservableObject {
         }
     }
 
+    /// 暂停：当前歌曲下载完后不再继续下一首
+    func pause() {
+        isPaused = true
+        SonicoveLogger.shared.log("批量下载已暂停", level: .info)
+    }
+
+    /// 继续：接着当前进度往下下载
+    func resume() {
+        guard isPaused else { return }
+        isPaused = false
+        if !isRunning, let remaining = pendingSongs, !remaining.isEmpty {
+            let quality = pendingQuality ?? .current
+            start(songs: remaining, title: title, quality: quality)
+        }
+    }
+
     func cancel() {
         task?.cancel()
         task = nil
         isRunning = false
+        isPaused = false
+        pendingSongs = nil
     }
 
     private func store() -> DownloadStore { DownloadStore.shared }
@@ -616,67 +691,69 @@ struct SonicoveDownloadButton: View {
 
 // MARK: - 下载管理页面（我的 → 下载管理）
 
-/// 下载管理：列出已下载歌曲，支持播放、分享、删除与清空；空态与参考界面一致。
 struct DownloadManagerSheet: View {
     @EnvironmentObject private var theme: ThemeStore
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismissAction
     @ObservedObject private var store = DownloadStore.shared
-    @State private var shareItem: URL?
+    @ObservedObject private var batch = BatchDownloader.shared
+
+    @State private var shareItem: ShareURL?
     @State private var confirmClear = false
+    @State private var showFileImporter = false
+    @State private var showFolderPrompt = false
+    @State private var folderDraft = ""
+    @State private var selection: Set<String> = []
+    @State private var isSelecting = false
+    @State private var confirmDeleteSelection = false
+
+    private struct ShareURL: Identifiable {
+        let url: URL
+        var id: String { url.path }
+    }
 
     var body: some View {
         SonicoveNavigationStack {
             ZStack {
                 GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                if store.records.isEmpty {
+                if store.records.isEmpty && !batch.isRunning {
                     emptyState
                 } else {
-                    List {
-                        Section {
-                            ForEach(store.records) { record in
-                                row(record)
-                                    .listRowBackground(Color.clear)
-                                    .listRowSeparator(.hidden)
-                            }
-                        } header: {
-                            HStack {
-                                Text(sonicoveLocalized("已下载 \(store.records.count) 首", "\(store.records.count) downloaded"))
-                                    .font(SonicoveFont.appFont(12))
-                                    .foregroundStyle(Color.sonicoveComment)
-                                Spacer()
-                                Text(totalSizeText)
-                                    .font(SonicoveFont.appFont(12))
-                                    .foregroundStyle(Color.sonicoveComment)
-                            }
-                        }
-                    }
-                    .sonicoveScrollContentBackgroundHidden()
-                    .listStyle(.plain)
+                    contentList
                 }
             }
-            .navigationTitle(sonicoveLocalized("下载管理", "Downloads"))
+            .navigationTitle(isSelecting
+                             ? sonicoveLocalized("已选 \(selection.count) 首", "\(selection.count) selected")
+                             : sonicoveLocalized("下载管理", "Downloads"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(sonicoveLocalized("完成", "Done")) { dismiss() }
-                        .foregroundStyle(Color.sonicoveAmber)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        SonicoveHaptics.tap()
-                        confirmClear = true
-                    } label: {
-                        Image(systemName: "folder")
-                            .foregroundStyle(Color.sonicoveAmber)
-                    }
-                    .disabled(store.records.isEmpty)
-                }
-            }
+            .toolbar { toolbarContent }
         }
-        .sheet(item: Binding(
-            get: { shareItem.map(ShareItem.init) },
-            set: { shareItem = $0?.url }
-        )) { item in
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.audio],
+            allowsMultipleSelection: true
+        ) { result in
+            guard case .success(let urls) = result else { return }
+            var imported = 0
+            for url in urls where store.importFile(from: url) { imported += 1 }
+            ToastCenter.shared.show(sonicoveLocalized(
+                imported > 0 ? "已添加 \(imported) 个本地文件" : "添加失败，请换一个音频文件",
+                imported > 0 ? "Added \(imported) file(s)" : "Import failed"
+            ))
+        }
+        .alert(sonicoveLocalized("自定义下载位置", "Download location"), isPresented: $showFolderPrompt) {
+            TextField("Downloads", text: $folderDraft)
+            Button(sonicoveLocalized("保存", "Save")) {
+                store.setFolderName(folderDraft)
+                ToastCenter.shared.show(sonicoveLocalized("下载目录已改为 \(store.folderName)", "Folder set to \(store.folderName)"))
+            }
+            Button(sonicoveLocalized("取消", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(sonicoveLocalized(
+                "新下载的歌曲会保存到「文件」App 中 Sonicove/\(folderDraft.isEmpty ? "Downloads" : folderDraft) 目录。",
+                "New downloads are saved under the app folder in Files."
+            ))
+        }
+        .sheet(item: $shareItem) { item in
             ShareSheet(items: [item.url])
         }
         .confirmationDialog(
@@ -690,17 +767,191 @@ struct DownloadManagerSheet: View {
             }
             Button(sonicoveLocalized("取消", "Cancel"), role: .cancel) {}
         }
+        .confirmationDialog(
+            sonicoveLocalized("删除选中的 \(selection.count) 首？", "Delete \(selection.count) items?"),
+            isPresented: $confirmDeleteSelection,
+            titleVisibility: .visible
+        ) {
+            Button(sonicoveLocalized("删除", "Delete"), role: .destructive) {
+                for record in store.records where selection.contains(record.identityKey) {
+                    store.remove(record: record)
+                }
+                selection.removeAll()
+                isSelecting = false
+                SonicoveHaptics.success()
+            }
+            Button(sonicoveLocalized("取消", "Cancel"), role: .cancel) {}
+        }
     }
 
-    private struct ShareItem: Identifiable {
-        let url: URL
-        var id: String { url.path }
+    // MARK: 工具栏
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            if isSelecting {
+                Button(sonicoveLocalized("取消", "Cancel")) {
+                    selection.removeAll()
+                    isSelecting = false
+                }
+                .foregroundStyle(Color.sonicoveAmber)
+            } else {
+                Button(sonicoveLocalized("完成", "Done")) { dismissAction() }
+                    .foregroundStyle(Color.sonicoveAmber)
+            }
+        }
+        ToolbarItemGroup(placement: .confirmationAction) {
+            if isSelecting {
+                Button {
+                    SonicoveHaptics.tap()
+                    confirmDeleteSelection = true
+                } label: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(selection.isEmpty ? Color.sonicoveComment : Color.red)
+                }
+                .disabled(selection.isEmpty)
+            } else {
+                // 添加本地文件
+                Button {
+                    SonicoveHaptics.tap()
+                    showFileImporter = true
+                } label: {
+                    Image(systemName: "doc.badge.plus")
+                        .foregroundStyle(Color.sonicoveAmber)
+                }
+                // 自定义下载位置
+                Button {
+                    SonicoveHaptics.tap()
+                    folderDraft = store.folderName
+                    showFolderPrompt = true
+                } label: {
+                    Image(systemName: "folder")
+                        .foregroundStyle(Color.sonicoveAmber)
+                }
+                // 清空
+                Button {
+                    SonicoveHaptics.tap()
+                    confirmClear = true
+                } label: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(Color.sonicoveAmber)
+                }
+                .disabled(store.records.isEmpty && !batch.isRunning)
+            }
+        }
+    }
+
+    // MARK: 列表
+
+    private var contentList: some View {
+        List {
+            if batch.isRunning || batch.isPaused {
+                activeDownloadRow
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            Section {
+                ForEach(store.records) { record in
+                    row(record)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                store.remove(record: record)
+                                SonicoveHaptics.success()
+                            } label: {
+                                Label(sonicoveLocalized("删除", "Delete"), systemImage: "trash")
+                            }
+                            Button {
+                                shareItem = ShareURL(url: store.directory().appendingPathComponent(record.fileName))
+                            } label: {
+                                Label(sonicoveLocalized("分享", "Share"), systemImage: "square.and.arrow.up")
+                            }
+                            .tint(Color.sonicoveAmber)
+                        }
+                        .contextMenu {
+                            Button {
+                                isSelecting = true
+                                selection = [record.identityKey]
+                            } label: {
+                                Label(sonicoveLocalized("多选", "Select"), systemImage: "checkmark.circle")
+                            }
+                            Button {
+                                shareItem = ShareURL(url: store.directory().appendingPathComponent(record.fileName))
+                            } label: {
+                                Label(sonicoveLocalized("分享文件", "Share file"), systemImage: "square.and.arrow.up")
+                            }
+                            Button(role: .destructive) {
+                                store.remove(record: record)
+                                SonicoveHaptics.success()
+                            } label: {
+                                Label(sonicoveLocalized("删除", "Delete"), systemImage: "trash")
+                            }
+                        }
+                }
+            } header: {
+                HStack {
+                    Text(sonicoveLocalized("已下载 \(store.records.count) 首", "\(store.records.count) downloaded"))
+                    Spacer()
+                    Text(totalSizeText)
+                }
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
+            }
+        }
+        .sonicoveScrollContentBackgroundHidden()
+        .listStyle(.plain)
+        .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
+    }
+
+    private var activeDownloadRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: batch.isPaused ? "pause.circle.fill" : "arrow.down.circle.fill")
+                .font(.system(size: 22))
+                .foregroundStyle(Color.sonicoveAmber)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(batch.isPaused
+                     ? sonicoveLocalized("已暂停", "Paused")
+                     : sonicoveLocalized("正在下载 \(batch.finished)/\(batch.total)", "Downloading \(batch.finished)/\(batch.total)"))
+                    .font(SonicoveFont.appFont(14, .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Text(batch.currentName)
+                    .font(SonicoveFont.appFont(11))
+                    .foregroundStyle(Color.sonicoveComment)
+                    .lineLimit(1)
+                ProgressView(value: Double(batch.finished), total: Double(max(batch.total, 1)))
+                    .tint(Color.sonicoveAmber)
+            }
+            Spacer(minLength: 8)
+            if batch.isPaused {
+                Button {
+                    SonicoveHaptics.tap()
+                    batch.resume()
+                } label: {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundStyle(Color.sonicoveAmber)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    SonicoveHaptics.tap()
+                    batch.pause()
+                } label: {
+                    Image(systemName: "pause.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundStyle(Color.sonicoveAmber)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
     }
 
     private var totalSizeText: String {
         let bytes = store.records.reduce(0) { $0 + $1.bytes }
-        let mb = Double(bytes) / 1024 / 1024
-        return String(format: "%.1f MB", mb)
+        return String(format: "%.1f MB", Double(bytes) / 1024 / 1024)
     }
 
     private var emptyState: some View {
@@ -712,8 +963,8 @@ struct DownloadManagerSheet: View {
                 .font(SonicoveFont.appFont(17, .semibold))
                 .foregroundStyle(Color.sonicoveLabel)
             Text(sonicoveLocalized(
-                "在歌曲列表或播放页点右侧的下载按钮即可开始",
-                "Tap the download button next to any song list to start"
+                "在歌曲列表点右侧下载按钮，或用右上角「添加本地文件」导入音频",
+                "Tap the download button in any song list, or add local files from the toolbar"
             ))
             .font(SonicoveFont.appFont(12))
             .foregroundStyle(Color.sonicoveComment)
@@ -725,6 +976,11 @@ struct DownloadManagerSheet: View {
 
     private func row(_ record: DownloadRecord) -> some View {
         HStack(spacing: 12) {
+            if isSelecting {
+                Image(systemName: selection.contains(record.identityKey) ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 19))
+                    .foregroundStyle(selection.contains(record.identityKey) ? Color.sonicoveAmber : Color.sonicoveComment.opacity(0.6))
+            }
             Image(systemName: "music.note")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.sonicoveAmber)
@@ -747,17 +1003,20 @@ struct DownloadManagerSheet: View {
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .contextMenu {
-            Button {
-                shareItem = store.directory().appendingPathComponent(record.fileName)
-            } label: {
-                Label(sonicoveLocalized("分享文件", "Share file"), systemImage: "square.and.arrow.up")
+        .onTapGesture {
+            guard isSelecting else { return }
+            SonicoveHaptics.tap()
+            if selection.contains(record.identityKey) {
+                selection.remove(record.identityKey)
+            } else {
+                selection.insert(record.identityKey)
             }
-            Button(role: .destructive) {
-                store.remove(record: record)
-                SonicoveHaptics.success()
-            } label: {
-                Label(sonicoveLocalized("删除", "Delete"), systemImage: "trash")
+        }
+        .onLongPressGesture(minimumDuration: 0.45) {
+            SonicoveHaptics.select()
+            withAnimation(.easeInOut(duration: 0.18)) {
+                isSelecting = true
+                selection.insert(record.identityKey)
             }
         }
     }

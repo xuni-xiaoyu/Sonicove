@@ -948,20 +948,35 @@ struct AppleMusicCompactQueueContent: View {
                 .foregroundStyle(.white.opacity(0.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 4) {
-                        ForEach(Array(player.upcomingQueue.prefix(100)), id: \.index) { item in
-                            AppleMusicCompactQueueRow(index: item.index, song: item.song)
+                List {
+                    ForEach(Array(player.upcomingQueue.prefix(100)), id: \.index) { item in
+                        AppleMusicCompactQueueRow(index: item.index, song: item.song)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    }
+                    // 直接拖动整行排序（列表固定为编辑态，右侧显示拖动把手）
+                    .onMove { offsets, destination in
+                        SonicoveHaptics.select()
+                        let upcoming = player.upcomingQueue.prefix(100).map(\.index)
+                        guard let sourceRow = offsets.first, offsets.count == 1,
+                              upcoming.indices.contains(sourceRow) else { return }
+                        let sourceIndex = upcoming[sourceRow]
+                        // destination 是「行位置」，换算成队列里的真实下标
+                        let targetRow = min(destination, upcoming.count)
+                        let targetIndex: Int
+                        if targetRow >= upcoming.count {
+                            targetIndex = player.queue.count
+                        } else {
+                            targetIndex = upcoming[targetRow]
                         }
+                        player.moveQueueItem(fromQueueIndex: sourceIndex, toQueueIndex: targetIndex)
                     }
                 }
-                .mask(
-                    LinearGradient(
-                        colors: [.black, .black, .clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .listStyle(.plain)
+                .sonicoveScrollContentBackgroundHidden()
+                .environment(\.editMode, .constant(.active))
+                .frame(maxHeight: .infinity)
             }
         }
         .padding(.top, 6)
@@ -1002,8 +1017,6 @@ private struct AppleMusicCompactQueueRow: View {
 
     let index: Int
     let song: Song
-    /// 当前正在拖动的歌曲标识（用于拖动排序）
-    @State private var draggingKey: String?
 
     var body: some View {
         Button {
@@ -1030,24 +1043,6 @@ private struct AppleMusicCompactQueueRow: View {
                     .font(SonicoveFont.appFont(11, .regular, .monospaced))
                     .foregroundStyle(.white.opacity(0.36))
 
-                // 三横杠把手：长按拖动调整播放顺序
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.45))
-                    .frame(width: 30, height: 40)
-                    .contentShape(Rectangle())
-                    .onDrag {
-                        draggingKey = song.identityKey
-                        return NSItemProvider(object: song.identityKey as NSString)
-                    }
-                    .onDrop(
-                        of: [.text],
-                        delegate: CompactQueueDropDelegate(
-                            targetIndex: index,
-                            draggingKey: $draggingKey,
-                            player: player
-                        )
-                    )
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())
@@ -1473,30 +1468,3 @@ private struct MiniLyricsPreview: View {
     }
 }
 
-// MARK: - 播放器内队列拖动排序
-
-/// 拖动三横杠把歌曲移动到目标行：实时交换，播放不中断。
-private struct CompactQueueDropDelegate: DropDelegate {
-    let targetIndex: Int
-    @Binding var draggingKey: String?
-    let player: PlayerManager
-
-    func dropEntered(info: DropInfo) {
-        guard let key = draggingKey,
-              let from = player.queue.firstIndex(where: { $0.identityKey == key }),
-              from != targetIndex else { return }
-        let destination = targetIndex > from ? targetIndex + 1 : targetIndex
-        withAnimation(.easeInOut(duration: 0.18)) {
-            player.moveQueue(from: IndexSet(integer: from), to: destination)
-        }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        draggingKey = nil
-        return true
-    }
-}
