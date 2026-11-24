@@ -1677,70 +1677,62 @@ struct ToastView: View {
 
 // MARK: - 平台切换浮层
 
-/// 平台切换浮层：胶囊形态的平台列表，长按平台按钮后展开。
-/// 每个平台是一个独立的胶囊，当前平台高亮显示。
+/// 平台切换浮层：整块玻璃面板 + 平台列表，当前平台右侧打勾。
+/// 交互与参考实现一致：点平台按钮展开，点空白处或选择后收起。
 struct SonicovePlatformMenu: View {
     let providers: [SearchProvider]
     let current: SearchProvider
     var onSelect: (SearchProvider) -> Void
     var onDismiss: () -> Void
 
+    private let panelWidth: CGFloat = 208
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(providers) { provider in
-                pill(provider)
+                row(provider)
             }
         }
-        .padding(10)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 6)
+        .frame(width: panelWidth, alignment: .leading)
         .background {
             SonicoveGlass(shape: RoundedRectangle(cornerRadius: 26, style: .continuous), forceLiquid: true)
         }
         .overlay {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
                 .allowsHitTesting(false)
         }
-        .sonicoveCardShadow(radius: 14, y: 6)
-        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topLeading)))
+        .sonicoveCardShadow(radius: 16, y: 8)
+        .transition(.opacity.combined(with: .scale(scale: 0.88, anchor: .topLeading)))
     }
 
-    @ViewBuilder
-    private func pill(_ provider: SearchProvider) -> some View {
+    private func row(_ provider: SearchProvider) -> some View {
         let isCurrent = provider == current
-        Button {
+        return Button {
             SonicoveHaptics.select()
             onSelect(provider)
             onDismiss()
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 providerMark(provider)
+                    .frame(width: 22, alignment: .center)
                 Text(LocalizedStringKey(provider.rawValue))
-                    .font(SonicoveFont.appFont(15, isCurrent ? .semibold : .regular))
-                    .foregroundStyle(isCurrent ? Color.white : Color.sonicoveLabel)
+                    .font(SonicoveFont.appFont(16))
+                    .foregroundStyle(Color.sonicoveLabel)
                 Spacer(minLength: 12)
                 if isCurrent {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
                 }
             }
-            .padding(.horizontal, 16)
-            .frame(height: 44)
-            .background {
-                if isCurrent {
-                    Capsule().fill(provider.tint)
-                } else {
-                    Capsule().fill(Color.primary.opacity(0.05))
-                }
-            }
-            .overlay {
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(isCurrent ? 0 : 0.08), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(Capsule())
+            .padding(.horizontal, 12)
+            .frame(height: 46)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.97))
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -1753,7 +1745,7 @@ struct SonicovePlatformMenu: View {
         } else {
             Image(systemName: provider.icon)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(provider == current ? Color.white : Color.sonicoveAmber)
+                .foregroundStyle(Color.sonicoveAmber)
                 .frame(width: 18, height: 18)
         }
     }

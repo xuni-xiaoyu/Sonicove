@@ -388,7 +388,7 @@ struct DiscoverView: View {
                                         homePlatformHintDismissed = true
                                         UserDefaults.standard.set(true, forKey: "sonicove.homePlatformHintDismissed")
                                     } label: {
-                                        Text("长按这里可切换平台")
+                                        Text("点右上角可切换平台")
                                             .font(SonicoveFont.appFont(11, .medium))
                                             .foregroundStyle(Color.sonicoveComment)
                                             .fixedSize()
@@ -400,15 +400,6 @@ struct DiscoverView: View {
                         }
                     }
                     .contentShape(Rectangle())
-                    .simultaneousGesture(
-                        LongPressGesture(minimumDuration: 0.55)
-                            .onEnded { _ in
-                                SonicoveHaptics.select()
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
-                                    showHomePlatformMenu = true
-                                }
-                            }
-                    )
                     if !homeHideUsername {
                         Group {
                             if let nickname = auth.user?.nickname, !nickname.isEmpty {
@@ -424,10 +415,10 @@ struct DiscoverView: View {
                 }
                 Spacer()
                 HStack(spacing: 10) {
-                    homeProfileButton
-                    if isNativeClean && !hidePlatformPicker {
-                        nativeHomeProviderMenu
+                    if !hidePlatformPicker {
+                        homePlatformChip
                     }
+                    homeProfileButton
                     if !homeHeaderHideSort {
                         GlassIconButton(systemName: "arrow.up.arrow.down") {
                             SonicoveHaptics.tap()
@@ -445,6 +436,44 @@ struct DiscoverView: View {
         }
         .padding(.top, isNativeClean ? 4 : 8)
         .frame(minHeight: homeGreetingHeight > 0 ? homeGreetingHeight : nil, alignment: .top)
+    }
+
+    /// 主页平台胶囊：点击在下方展开平台浮层（唯一切换入口）
+    private var homePlatformChip: some View {
+        Button {
+            SonicoveHaptics.tap()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                showHomePlatformMenu.toggle()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if let imageName = source.brandImageName {
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 15, height: 15)
+                } else {
+                    Image(systemName: source.icon)
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                Text(LocalizedStringKey(source.rawValue))
+                    .lineLimit(1)
+                    .font(SonicoveFont.appFont(12, .semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.sonicoveComment.opacity(0.7))
+                    .rotationEffect(.degrees(showHomePlatformMenu ? 180 : 0))
+            }
+            .foregroundStyle(Color.sonicoveComment)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background {
+                SonicoveGlass(shape: Capsule())
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+        .accessibilityLabel("切换平台")
     }
 
     /// 收起平台切换浮层
@@ -531,44 +560,6 @@ struct DiscoverView: View {
     }
 
     /// Apple 简洁样式使用和搜索页一致的右上角快捷平台菜单，避免顶部再占一整行。
-    private var nativeHomeProviderMenu: some View {
-        Menu {
-            ForEach(homeProviders) { provider in
-                Button {
-                    SonicoveHaptics.tap()
-                    if source != provider { homeSourceRaw = provider.rawValue }
-                } label: {
-                    Label(
-                        LocalizedStringKey(provider.rawValue),
-                        systemImage: provider == source ? "checkmark" : provider.icon
-                    )
-                }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                if let imageName = source.brandImageName {
-                    Image(imageName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 15, height: 15)
-                } else {
-                    Image(systemName: source.icon)
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                Text(LocalizedStringKey(source.rawValue))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-            }
-            .font(SonicoveFont.appFont(12, .semibold))
-            .foregroundStyle(Color.sonicoveComment)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background { SonicoveSurface(shape: Capsule()) }
-        }
-        .disabled(homeProviders.count < 2)
-    }
-
     private var greeting: String {
         let custom = homeGreetingText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !custom.isEmpty { return custom }
