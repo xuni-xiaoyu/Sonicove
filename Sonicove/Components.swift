@@ -1677,55 +1677,70 @@ struct ToastView: View {
 
 // MARK: - 平台切换浮层
 
-/// 平台切换浮层：贴在平台按钮下方展开的圆角玻璃菜单。
-/// 结构与交互与 Moumusic 的长按平台菜单一致：品牌图标 + 平台名，当前平台右侧打勾。
+/// 平台切换浮层：胶囊形态的平台列表，长按平台按钮后展开。
+/// 每个平台是一个独立的胶囊，当前平台高亮显示。
 struct SonicovePlatformMenu: View {
     let providers: [SearchProvider]
     let current: SearchProvider
     var onSelect: (SearchProvider) -> Void
     var onDismiss: () -> Void
 
-    private let width: CGFloat = 216
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(providers) { provider in
-                Button {
-                    SonicoveHaptics.select()
-                    onSelect(provider)
-                    onDismiss()
-                } label: {
-                    HStack(spacing: 12) {
-                        providerMark(provider)
-                        Text(LocalizedStringKey(provider.rawValue))
-                            .font(SonicoveFont.appFont(15))
-                            .foregroundStyle(Color.sonicoveLabel)
-                        Spacer(minLength: 12)
-                        if provider == current {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(Color.sonicoveAmber)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 11)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                pill(provider)
             }
         }
-        .frame(width: width, alignment: .leading)
-        .padding(.vertical, 6)
+        .padding(10)
         .background {
-            SonicoveGlass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous), forceLiquid: true)
+            SonicoveGlass(shape: RoundedRectangle(cornerRadius: 26, style: .continuous), forceLiquid: true)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
                 .allowsHitTesting(false)
         }
         .sonicoveCardShadow(radius: 14, y: 6)
-        .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .topLeading)))
+        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topLeading)))
+    }
+
+    @ViewBuilder
+    private func pill(_ provider: SearchProvider) -> some View {
+        let isCurrent = provider == current
+        Button {
+            SonicoveHaptics.select()
+            onSelect(provider)
+            onDismiss()
+        } label: {
+            HStack(spacing: 10) {
+                providerMark(provider)
+                Text(LocalizedStringKey(provider.rawValue))
+                    .font(SonicoveFont.appFont(15, isCurrent ? .semibold : .regular))
+                    .foregroundStyle(isCurrent ? Color.white : Color.sonicoveLabel)
+                Spacer(minLength: 12)
+                if isCurrent {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .background {
+                if isCurrent {
+                    Capsule().fill(provider.tint)
+                } else {
+                    Capsule().fill(Color.primary.opacity(0.05))
+                }
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(isCurrent ? 0 : 0.08), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.97))
     }
 
     @ViewBuilder
@@ -1738,7 +1753,7 @@ struct SonicovePlatformMenu: View {
         } else {
             Image(systemName: provider.icon)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color.sonicoveAmber)
+                .foregroundStyle(provider == current ? Color.white : Color.sonicoveAmber)
                 .frame(width: 18, height: 18)
         }
     }
