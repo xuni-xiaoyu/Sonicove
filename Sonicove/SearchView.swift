@@ -1805,6 +1805,10 @@ private struct SonicoveArtistFlatFill: ViewModifier {
 
 /// 专辑详情页：点击搜索结果直接进入专辑内容，不再把专辑名当作歌曲关键词重新搜索。
 struct AlbumDetailView: View {
+
+    /// 当前页面可下载的歌曲（与「播放全部」使用同一份列表）
+    private var playlistSongsForDownload: [Song] { tracks }
+
     let album: Album
     /// 从已有导航栈推入时不再创建嵌套 NavigationStack。
     var embeddedInNavigation = false
@@ -1938,6 +1942,7 @@ struct AlbumDetailView: View {
                     GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
                         player.play(songs: tracks, startAt: 0)
                     }
+                    SonicoveDownloadButton(songs: playlistSongsForDownload)
                 }
             }
         }

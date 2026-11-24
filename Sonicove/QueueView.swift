@@ -1,10 +1,13 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 经典播放器使用的原始播放队列列表。
 struct QueueView: View {
     @EnvironmentObject private var theme: ThemeStore
     @EnvironmentObject private var player: PlayerManager
     @AppStorage("sonicove.queueOverlayPresented") private var queueOverlayPresented = false
+    /// 当前正在拖动的歌曲（用于拖拽排序）
+    @State private var draggingSongKey: String?
 
     var body: some View {
         let _ = theme.accent
@@ -16,16 +19,36 @@ struct QueueView: View {
                     List {
                         Section("接下来 (\(player.queue.count) 首)") {
                             ForEach(Array(player.queue.enumerated()), id: \.element.identityKey) { index, song in
-                                row(song, index: index)
-                                    .listRowBackground(Color.clear)
-                                    .listRowSeparator(.hidden)
+                                HStack(spacing: 8) {
+                                    row(song, index: index)
+                                    // 右侧三横杠：长按拖动即可调整播放顺序（与参考界面一致）
+                                    Image(systemName: "line.3.horizontal")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Color.sonicoveComment.opacity(0.75))
+                                        .frame(width: 34, height: 44)
+                                        .contentShape(Rectangle())
+                                        .onDrag {
+                                            draggingSongKey = song.identityKey
+                                            return NSItemProvider(object: song.identityKey as NSString)
+                                        }
+                                        .onDrop(
+                                            of: [.text],
+                                            delegate: QueueDropDelegate(
+                                                target: song,
+                                                songKey: $draggingSongKey,
+                                                player: player
+                                            )
+                                        )
+                                }
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
                             }
                             .onDelete { offsets in
                                 for index in offsets.sorted(by: >) where player.queue.indices.contains(index) {
                                     player.removeFromQueue(at: index)
                                 }
                             }
-                            // 拖动排序：调整后续播放顺序
+                            // 编辑模式下也能直接拖动整行排序
                             .onMove { offsets, destination in
                                 SonicoveHaptics.select()
                                 player.moveQueue(from: offsets, to: destination)
@@ -112,5 +135,35 @@ struct QueueView: View {
                 Label("移除", systemImage: "trash")
             }
         }
+    }
+}
+
+// MARK: - 拖动排序代理
+
+/// 队列拖拽：拖动右侧三横杠把歌曲放到目标行上，实时交换并保持播放不中断。
+private struct QueueDropDelegate: DropDelegate {
+    let target: Song
+    @Binding var songKey: String?
+    let player: PlayerManager
+
+    func dropEntered(info: DropInfo) {
+        guard let sourceKey = songKey,
+              sourceKey != target.identityKey,
+              let from = player.queue.firstIndex(where: { $0.identityKey == sourceKey }),
+              let to = player.queue.firstIndex(where: { $0.identityKey == target.identityKey }) else { return }
+        // onMove 的 destination 语义：向下移动时需要 +1
+        let destination = to > from ? to + 1 : to
+        withAnimation(.easeInOut(duration: 0.18)) {
+            player.moveQueue(from: IndexSet(integer: from), to: destination)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        songKey = nil
+        return true
     }
 }

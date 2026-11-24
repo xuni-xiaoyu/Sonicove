@@ -389,6 +389,10 @@ fileprivate struct SyncPlatformPicker: View {
 // MARK: - 本地歌单详情（播放全部 / 单曲播放 / 移除歌曲 / 添加歌曲）
 
 struct LocalPlaylistDetailSheet: View {
+
+    /// 当前页面可下载的歌曲（与「播放全部」使用同一份列表）
+    private var playlistSongsForDownload: [Song] { visibleSongs.map(\.element) }
+
     @ObservedObject private var store = LocalLibraryStore.shared
     @EnvironmentObject private var player: PlayerManager
     @EnvironmentObject private var auth: AuthStore
@@ -436,6 +440,7 @@ struct LocalPlaylistDetailSheet: View {
                                     guard !songs.isEmpty else { return }
                                     player.play(songs: songs, startAt: 0)
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     let songs = visibleSongs.map(\.element)
                                     guard !songs.isEmpty else { return }

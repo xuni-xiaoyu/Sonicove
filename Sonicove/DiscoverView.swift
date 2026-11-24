@@ -2031,6 +2031,10 @@ struct DiscoverView: View {
 // MARK: - QQ 峰尖榜详情
 
 struct QQTopListDetailView: View {
+
+    /// 当前页面可下载的歌曲（与「播放全部」使用同一份列表）
+    private var playlistSongsForDownload: [Song] { filteredTracks }
+
     @EnvironmentObject private var player: PlayerManager
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var theme: ThemeStore
@@ -2067,6 +2071,7 @@ struct QQTopListDetailView: View {
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: 0)
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     guard !filteredTracks.isEmpty else { return }
                                     SonicoveHaptics.tap()
@@ -2146,6 +2151,10 @@ struct QQTopListDetailView: View {
 // MARK: - QQ 歌单内歌曲
 
 struct QQPlaylistSongsSheet: View {
+
+    /// 当前页面可下载的歌曲（与「播放全部」使用同一份列表）
+    private var playlistSongsForDownload: [Song] { filteredTracks }
+
     @EnvironmentObject private var player: PlayerManager
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var theme: ThemeStore
@@ -2176,6 +2185,7 @@ struct QQPlaylistSongsSheet: View {
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: 0)
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     guard !filteredTracks.isEmpty else { return }
                                     SonicoveHaptics.tap()
@@ -2233,6 +2243,10 @@ struct QQPlaylistSongsSheet: View {
 // MARK: - 每日推荐全部歌曲
 
 struct DailySongsSheet: View {
+
+    /// 当前页面可下载的歌曲（与「播放全部」使用同一份列表）
+    private var playlistSongsForDownload: [Song] { filteredSongs }
+
     @EnvironmentObject private var player: PlayerManager
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var theme: ThemeStore
@@ -2274,6 +2288,7 @@ struct DailySongsSheet: View {
                                 SonicoveHaptics.tap()
                                 player.play(songs: filteredSongs, startAt: 0)
                             }
+                            SonicoveDownloadButton(songs: playlistSongsForDownload)
                             GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                 guard !filteredSongs.isEmpty else { return }
                                 SonicoveHaptics.tap()
@@ -2384,6 +2399,10 @@ private enum SonicoveDailyRecommendError: LocalizedError {
 // MARK: - 排行榜详情
 
 struct TopListDetailView: View {
+
+    /// 当前页面可下载的歌曲（与「播放全部」使用同一份列表）
+    private var playlistSongsForDownload: [Song] { filteredTracks }
+
     @EnvironmentObject private var player: PlayerManager
     @EnvironmentObject private var theme: ThemeStore
     @EnvironmentObject private var auth: AuthStore
@@ -2419,6 +2438,7 @@ struct TopListDetailView: View {
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: 0)
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     guard !filteredTracks.isEmpty else { return }
                                     SonicoveHaptics.tap()
@@ -2524,6 +2544,10 @@ struct TopListDetailView: View {
 // MARK: - 酷狗排行榜详情
 
 struct KugouTopListDetailView: View {
+
+    /// 当前页面可下载的歌曲（与「播放全部」使用同一份列表）
+    private var playlistSongsForDownload: [Song] { filteredTracks }
+
     @EnvironmentObject private var player: PlayerManager
     @EnvironmentObject private var theme: ThemeStore
     @Environment(\.dismiss) private var dismiss
@@ -2561,6 +2585,7 @@ struct KugouTopListDetailView: View {
                                     SonicoveHaptics.tap()
                                     player.play(songs: filteredTracks, startAt: 0)
                                 }
+                                SonicoveDownloadButton(songs: playlistSongsForDownload)
                                 GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                                     guard !filteredTracks.isEmpty else { return }
                                     SonicoveHaptics.tap()

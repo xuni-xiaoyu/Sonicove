@@ -4,6 +4,10 @@ import SwiftUI
 
 @MainActor
 struct ArtistHomeSheet: View {
+
+    /// 当前页面可下载的歌曲（与「播放全部」使用同一份列表）
+    private var playlistSongsForDownload: [Song] { displayedHotSongs }
+
     @EnvironmentObject private var theme: ThemeStore
     @EnvironmentObject private var player: PlayerManager
     @Environment(\.dismiss) private var dismiss
@@ -183,6 +187,7 @@ struct ArtistHomeSheet: View {
                         SonicoveHaptics.tap()
                         player.play(songs: displayedHotSongs, startAt: 0)
                     }
+                    SonicoveDownloadButton(songs: playlistSongsForDownload)
                     GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
                         SonicoveHaptics.tap()
                         player.play(songs: displayedHotSongs.shuffled(), startAt: 0)
