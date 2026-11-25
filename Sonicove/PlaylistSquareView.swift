@@ -94,12 +94,7 @@ struct PlaylistSquareView: View {
 
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 18) {
-                            if #available(iOS 26, *) {
-                                EmptyView()
-                            } else {
-                                playlistSearchField
-                            }
-
+                            // 图二：只保留「推荐 / 最热 / 最新 / 华语…」分类胶囊
                             if categories.count > 1 {
                                 categoryChips
                             }
@@ -119,6 +114,9 @@ struct PlaylistSquareView: View {
                                 EmptyStateView(icon: "music.note.list", text: emptyText)
                                     .frame(maxWidth: .infinity, minHeight: 220)
                             } else {
+                                Text(sonicoveLocalized("官方推荐歌单", "Official playlists"))
+                                    .font(SonicoveFont.appFont(22, .bold))
+                                    .foregroundStyle(Color.sonicoveLabel)
                                 playlistGrid
                                 if source == .netease {
                                     neteaseLoadMoreFooter
@@ -191,27 +189,23 @@ struct PlaylistSquareView: View {
     }
 
     private var headerTitle: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text(source == .netease
-                 ? sonicoveLocalized("精选", "Curated")
-                 : sonicoveLocalized("歌单广场", "Playlist Square"))
-                .font(SonicoveFont.appFont(32, .bold))
-                .foregroundStyle(Color.sonicoveLabel)
-                .contentShape(Rectangle())
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.55)
-                        .onEnded { _ in
-                            guard providers.count > 1 else { return }
-                            SonicoveHaptics.select()
-                            showPlaylistPlatformMenu = true
-                        }
-                )
-
-            Spacer(minLength: 0)
-            SonicoveProfileShortcutButton {
-                showProfile = true
+        VStack(alignment: .leading, spacing: 14) {
+            // 图二：左上角平台圆钮（点开切换平台）
+            Button {
+                guard providers.count > 1 else { return }
+                SonicoveHaptics.tap()
+                showPlaylistPlatformMenu = true
+            } label: {
+                SonicovePlatformBadge(provider: source)
             }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.92))
+            .accessibilityLabel("切换平台")
+
+            Text(sonicoveLocalized("精选", "Curated"))
+                .font(SonicoveFont.appFont(34, .bold))
+                .foregroundStyle(Color.sonicoveLabel)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func selectSource(_ provider: SearchProvider) {
@@ -355,25 +349,37 @@ struct PlaylistSquareView: View {
     }
 
     private func largePlaylistCard(_ playlist: Playlist) -> some View {
-        GeometryReader { proxy in
-            VStack(spacing: 8) {
-                CoverImage(url: playlist.coverURL, size: proxy.size.width, cornerRadius: 14)
-                Text(playlist.name)
-                    .font(SonicoveFont.appFont(14, .semibold))
-                    .foregroundStyle(Color.sonicoveLabel)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                Text([sourceDisplayName(playlist.source), playlist.creatorName]
-                    .filter { !$0.isEmpty }
-                    .joined(separator: " · "))
-                    .font(SonicoveFont.appFont(12))
-                    .foregroundStyle(Color.sonicoveComment)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .center)
-            }
-            .frame(width: proxy.size.width, alignment: .top)
+        VStack(alignment: .leading, spacing: 9) {
+            CoverImage(url: playlist.coverURL, size: 160, cornerRadius: 10)
+                .aspectRatio(1, contentMode: .fit)
+                .overlay(alignment: .topTrailing) {
+                    if playlist.playCount > 0 {
+                        HStack(spacing: 3) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text(formatPlaylistPlayCount(playlist.playCount))
+                                .font(SonicoveFont.appFont(11, .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.black.opacity(0.42)))
+                        .padding(7)
+                    }
+                }
+            Text(playlist.name)
+                .font(SonicoveFont.appFont(14, .semibold))
+                .foregroundStyle(Color.sonicoveLabel)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(playlist.creatorName.isEmpty ? sourceDisplayName(playlist.source) : playlist.creatorName)
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .aspectRatio(0.78, contentMode: .fit)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 

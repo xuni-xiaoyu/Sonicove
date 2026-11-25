@@ -16,6 +16,7 @@ struct ProfileView: View {
     @AppStorage("sonicove.pauseHomeRendering") private var homeRenderingPaused = false
 
     @State private var showHistory = false
+    @State private var showCollection = false
 
     /// 设置页（外观 + 歌词翻译等）
     @State private var showSettings = false
@@ -235,6 +236,11 @@ struct ProfileView: View {
             HighRefreshConfigurator()
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
+        }
+        .sheet(isPresented: $showCollection) {
+            MyCollectionSheet()
+                .environmentObject(theme)
+                .environmentObject(player)
         }
         .sheet(isPresented: $showHistory) {
             HistoryView()
@@ -523,6 +529,18 @@ struct ProfileView: View {
                 trailingText: player.history.isEmpty ? nil : "\(player.history.count)"
             ) {
                 showHistory = true
+            }
+            Rectangle()
+                .fill(Color.sonicoveLabel.opacity(0.08))
+                .frame(height: 1)
+                .padding(.leading, 64)
+            profileEntryRow(
+                icon: "bookmark.fill",
+                iconTint: Color(red: 0.98, green: 0.76, blue: 0.20),
+                title: sonicoveLocalized("收藏的歌单与专辑", "Saved playlists & albums"),
+                trailingText: nil
+            ) {
+                showCollection = true
             }
             Rectangle()
                 .fill(Color.sonicoveLabel.opacity(0.08))
