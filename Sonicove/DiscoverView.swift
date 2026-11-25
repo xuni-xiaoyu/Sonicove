@@ -2239,10 +2239,10 @@ struct QQTopListDetailView: View {
                     countText: "\(tracks.count) 首",
                     songs: tracks
                 )
-                .navigationTitle("")
-                .navigationBarTitleDisplayMode(.inline)
+                .navigationBarHidden(true)
             }
         }
+        .navigationBarHidden(true)
         .task { await load() }
     }
 
@@ -2579,10 +2579,10 @@ struct TopListDetailView: View {
                     countText: "\(tracks.count) 首 · \(sonicoveChartSubtitle(topList.updateFrequency))",
                     songs: tracks
                 )
-                .navigationTitle("")
-                .navigationBarTitleDisplayMode(.inline)
+                .navigationBarHidden(true)
             }
         }
+        .navigationBarHidden(true)
         .task { await load() }
     }
 
@@ -2699,10 +2699,10 @@ struct KugouTopListDetailView: View {
                     countText: "\(tracks.count) 首",
                     songs: tracks
                 )
-                .navigationTitle("")
-                .navigationBarTitleDisplayMode(.inline)
+                .navigationBarHidden(true)
             }
         }
+        .navigationBarHidden(true)
         .task { await load() }
     }
 

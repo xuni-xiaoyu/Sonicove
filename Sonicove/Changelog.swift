@@ -75,6 +75,20 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.32",
+            version: "1.7.32",
+            title: "真正的沉浸式歌单页",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "歌单 / 榜单详情彻底隐藏系统导航栏，封面从屏幕最顶端铺满，标题压在封面渐隐上",
+                "返回圆钮浮在封面左上角，不占一行高度",
+                "平台歌单、本地歌单、网易云 / QQ / 酷狗榜单全部共用同一套沉浸式页面"
+            ],
+            fixes: []
+        ),
+        VersionLog(
             id: "1.7.31",
             version: "1.7.31",
             title: "榜单页统一沉浸式、发现页顶格、队列拖动修复",

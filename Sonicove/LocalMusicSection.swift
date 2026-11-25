@@ -622,170 +622,21 @@ struct LocalPlaylistDetailSheet: View {
         SonicoveNavigationStack {
             ZStack {
                 GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
                 if let playlist {
-                    List {
-                        Section {
-                            localPlaylistHeader(playlist)
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            localActionRow(playlist)
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            SongListToolbar(
-                                searchText: $playlistSearchText,
-                                prompt: "搜索歌单内歌曲",
-                                isBookmarked: false,
-                                onBookmark: {}
-                            )
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            HStack(spacing: 8) {
-                                Text("\(visibleSongs.count) 首歌曲")
-                                    .font(SonicoveFont.appFont(13, .semibold))
-                                    .foregroundStyle(Color.sonicoveComment)
-                                Spacer(minLength: 8)
-                                Button {
-                                    SonicoveHaptics.tap()
-                                    showDownloadSheet = true
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "arrow.down.circle.fill")
-                                            .font(.system(size: 14, weight: .semibold))
-                                        Text("批量下载")
-                                            .font(SonicoveFont.appFont(13, .semibold))
-                                    }
-                                    .foregroundStyle(Color.sonicoveAmber)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .background(Capsule().fill(Color.sonicoveAmber.opacity(0.16)))
-                                }
-                                .buttonStyle(GlassPressButtonStyle(scale: 0.96))
-                                .disabled(playlistSongsForDownload.isEmpty)
-                            }
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                        }
-                        Section {
-                            if visibleSongs.isEmpty {
-                                EmptyStateView(icon: "magnifyingglass", text: "没有找到匹配歌曲")
-                                    .listRowBackground(Color.clear)
-                                    .listRowSeparator(.hidden)
-                            } else {
-                                ForEach(visibleSongs, id: \.element.identityKey) { index, song in
-                                    if multiSelectMode {
-                                        HStack(spacing: 10) {
-                                            Image(systemName: selectedSongKeys.contains(song.identityKey) ? "checkmark.circle.fill" : "circle")
-                                                .font(.system(size: 20, weight: .semibold))
-                                                .foregroundStyle(selectedSongKeys.contains(song.identityKey) ? Color.sonicoveAmber : Color.sonicoveComment)
-                                            SongCell(song: song, glassRow: true) {
-                                                toggleSelection(song)
-                                            }
-                                        }
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            toggleSelection(song)
-                                        }
-                                        .listRowBackground(Color.clear)
-                                        .listRowSeparator(.hidden)
-                                    } else {
-                                        SongCell(song: song, glassRow: true, playbackContext: playlist.songs, playbackIndex: index) {
-                                            player.play(songs: playlist.songs, startAt: index)
-                                        }
-                                        .listRowBackground(Color.clear)
-                                        .listRowSeparator(.hidden)
-                                        .swipeActions(edge: .trailing) {
-                                            Button(role: .destructive) {
-                                                SonicoveHaptics.tap()
-                                                store.removeSong(playlistID: playlistID, songIdentity: song.identityKey)
-                                            } label: {
-                                                Label("移除", systemImage: "trash")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .sonicoveScrollContentBackgroundHidden()
-                    .listStyle(.plain)
-                    .searchable(text: $playlistSearchText, placement: .navigationBarDrawer(displayMode: .always), prompt: LocalizedStringKey("搜索本地歌单歌曲"))
+                    ImmersiveSongListPage(
+                        coverURL: playlist.songs.first?.coverURL,
+                        title: playlist.name,
+                        subtitle: "本地歌单",
+                        countText: sonicoveLocalSongCountText(playlist.songs.count),
+                        songs: playlist.songs,
+                        extraActionIcon: "plus",
+                        onExtraAction: { showSearchAdd = true }
+                    )
                 } else {
                     EmptyStateView(icon: "music.note.list", text: "歌单不存在或已删除")
                 }
             }
-            }
-            .navigationTitle(playlist?.name ?? "本地歌单")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("完成") { dismiss() }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button {
-                            multiSelectMode.toggle()
-                            if !multiSelectMode {
-                                selectedSongKeys.removeAll()
-                            }
-                        } label: {
-                            Label(multiSelectMode ? "退出多选" : "多选编辑", systemImage: multiSelectMode ? "xmark.circle" : "checklist")
-                        }
-                        if multiSelectMode {
-                            Button {
-                                copyAllSongTitles()
-                            } label: {
-                                Label("复制全部歌名", systemImage: "doc.on.doc")
-                            }
-                            Button {
-                                exportPlaylistAsText()
-                            } label: {
-                                Label("导出 TXT", systemImage: "square.and.arrow.up")
-                            }
-                            Button(role: .destructive) {
-                                removeSelectedSongs()
-                            } label: {
-                                Label("移除选中歌曲", systemImage: "trash")
-                            }
-                            .disabled(selectedSongKeys.isEmpty)
-                            Button {
-                                showAddSelectedDestination = true
-                            } label: {
-                                Label("添加到其他本地歌单", systemImage: "folder.badge.plus")
-                            }
-                            .disabled(selectedSongKeys.isEmpty || !hasOtherPlaylist)
-                        }
-                        Button {
-                            if let song = player.currentSong {
-                                store.addSong(song, to: playlistID)
-                                SonicoveHaptics.success()
-                                ToastCenter.shared.show("已加入本地歌单")
-                            } else {
-                                ToastCenter.shared.show("当前没有播放中的歌曲")
-                            }
-                        } label: {
-                            Label("添加当前播放歌曲", systemImage: "plus.circle")
-                        }
-                        Button {
-                            showSearchAdd = true
-                        } label: {
-                            Label("搜索添加歌曲", systemImage: "magnifyingglass")
-                        }
-                        Button {
-                            renameText = playlist?.name ?? ""
-                            showRename = true
-                        } label: {
-                            Label("重命名歌单", systemImage: "pencil")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(.system(size: 17, weight: .semibold))
-                    }
-                }
-            }
-        }
-        .sheet(isPresented: $showDownloadSheet) {
-            DownloadSheet(songs: playlistSongsForDownload, title: playlist?.name ?? "本地歌单")
+            .navigationBarHidden(true)
         }
         .sheet(isPresented: $showSearchAdd) {
             LocalSearchAddSheet(playlistID: playlistID)
@@ -804,22 +655,46 @@ struct LocalPlaylistDetailSheet: View {
             }
             Button("取消", role: .cancel) {}
         }
-        .confirmationDialog(
-            "添加 \(selectedSongKeys.count) 首歌曲到其他本地歌单",
-            isPresented: $showAddSelectedDestination,
-            titleVisibility: .visible
-        ) {
-            ForEach(store.playlists.filter { $0.id != playlistID }) { target in
-                Button(target.name) {
-                    addSelectedSongs(to: target.id)
-                }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("已选歌曲会复制到目标歌单，当前歌单中的歌曲不会被移除。")
-        }
-        .modifier(SonicoveSheetModifier(detents: [.medium, .large], dragIndicator: true))
     }
+
+    /// 歌单头部：封面 + 歌名 + 首数与平台 + 「全部播放」白色胶囊（参考视频布局）
+    @ViewBuilder
+    private func playlistHeader(_ playlist: LocalPlaylist) -> some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.sonicoveAmber.opacity(0.85), Color.sonicoveAmber.opacity(0.4)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 96, height: 96)
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 34, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(playlist.name)
+                        .font(SonicoveFont.appFont(20, .bold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .lineLimit(2)
+                    Text("本地歌单")
+                        .font(SonicoveFont.appFont(12, .medium))
+                        .foregroundStyle(Color.sonicoveComment)
+                    Text(sonicoveLocalSongCountText(playlist.songs.count))
+                        .font(SonicoveFont.appFont(12))
+                        .foregroundStyle(Color.sonicoveComment)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.top, 4)
+    }
+
 
     private var hasOtherPlaylist: Bool {
         store.playlists.contains { $0.id != playlistID }

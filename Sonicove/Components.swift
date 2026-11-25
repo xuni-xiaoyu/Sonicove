@@ -1879,6 +1879,7 @@ struct SongListToolbar: View {
 struct ImmersiveSongListPage: View {
     @EnvironmentObject private var theme: ThemeStore
     @EnvironmentObject private var player: PlayerManager
+    @Environment(\.dismiss) private var dismiss
 
     var coverURL: URL?
     var title: String
@@ -1908,7 +1909,7 @@ struct ImmersiveSongListPage: View {
     }
 
     private var coverHeight: CGFloat {
-        min(max(UIScreen.main.bounds.height * 0.42, 300), 420)
+        min(max(UIScreen.main.bounds.height * 0.52, 340), 520)
     }
 
     private var bottomTint: Color {
@@ -1917,105 +1918,115 @@ struct ImmersiveSongListPage: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                GeometryReader { proxy in
-                    CoverImage(url: coverURL, size: proxy.size.width, cornerRadius: 0)
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .clipped()
-                        .overlay(alignment: .top) {
-                            LinearGradient(
-                                colors: [Color.black.opacity(0.32), .clear],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .frame(height: 150)
-                            .allowsHitTesting(false)
-                        }
-                        .overlay(alignment: .bottom) {
-                            LinearGradient(
-                                colors: [.clear, bottomTint],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .frame(height: 300)
-                            .allowsHitTesting(false)
-                        }
-                }
-                .frame(height: coverHeight)
-
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(spacing: 5) {
-                        Text(title)
-                            .font(SonicoveFont.appFont(22, .semibold))
-                            .foregroundStyle(Color.sonicoveLabel)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(3)
-                        if !subtitle.isEmpty {
-                            Text(subtitle)
-                                .font(SonicoveFont.appFont(14, .medium))
-                                .foregroundStyle(Color.sonicoveComment)
-                                .lineLimit(1)
-                        }
-                        Text(countText)
-                            .font(SonicoveFont.appFont(12))
-                            .foregroundStyle(Color.sonicoveComment.opacity(0.8))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, -28)
-
-                    actionRow
-
-                    if !descriptionText.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(descriptionText)
-                                .font(SonicoveFont.appFont(13))
-                                .foregroundStyle(Color.sonicoveLabel.opacity(0.82))
-                                .lineLimit(descriptionExpanded ? nil : 3)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Button {
-                                SonicoveHaptics.select()
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    descriptionExpanded.toggle()
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        // 封面从屏幕最顶端开始铺满，标题压在封面渐隐上
+                        GeometryReader { proxy in
+                            CoverImage(url: coverURL, size: proxy.size.width, cornerRadius: 0)
+                                .frame(width: proxy.size.width, height: proxy.size.height)
+                                .clipped()
+                                .overlay(alignment: .top) {
+                                    LinearGradient(
+                                        colors: [Color.black.opacity(0.45), .clear],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                    .frame(height: geo.safeAreaInsets.top + 120)
+                                    .allowsHitTesting(false)
                                 }
-                            } label: {
-                                Text(descriptionExpanded ? "收起" : "更多")
-                                    .font(SonicoveFont.appFont(13, .semibold))
+                                .overlay(alignment: .bottom) {
+                                    LinearGradient(
+                                        colors: [.clear, bottomTint],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                    .frame(height: 320)
+                                    .allowsHitTesting(false)
+                                }
+                        }
+                        .frame(height: coverHeight)
+
+                        VStack(alignment: .leading, spacing: 16) {
+                            VStack(spacing: 5) {
+                                Text(title)
+                                    .font(SonicoveFont.appFont(23, .semibold))
                                     .foregroundStyle(Color.sonicoveLabel)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(3)
+                                if !subtitle.isEmpty {
+                                    Text(subtitle)
+                                        .font(SonicoveFont.appFont(14, .medium))
+                                        .foregroundStyle(Color.sonicoveComment)
+                                        .lineLimit(1)
+                                }
+                                if !countText.isEmpty {
+                                    Text(countText)
+                                        .font(SonicoveFont.appFont(12))
+                                        .foregroundStyle(Color.sonicoveComment.opacity(0.8))
+                                }
                             }
-                            .buttonStyle(.plain)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, -34)
 
-                    SongListToolbar(
-                        searchText: $searchText,
-                        prompt: "搜索歌曲",
-                        isBookmarked: isCollected ?? false,
-                        onBookmark: { onToggleCollect?() }
-                    )
+                            actionRow
 
-                    countAndDownloadRow
-
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(filteredSongs.enumerated()), id: \.element.identityKey) { index, song in
-                            SongCell(song: song, glassRow: false) {
-                                player.play(songs: filteredSongs, startAt: index)
+                            if !descriptionText.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(descriptionText)
+                                        .font(SonicoveFont.appFont(13))
+                                        .foregroundStyle(Color.sonicoveLabel.opacity(0.82))
+                                        .lineLimit(descriptionExpanded ? nil : 3)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Button {
+                                        SonicoveHaptics.select()
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            descriptionExpanded.toggle()
+                                        }
+                                    } label: {
+                                        Text(descriptionExpanded ? "收起" : "更多")
+                                            .font(SonicoveFont.appFont(13, .semibold))
+                                            .foregroundStyle(Color.sonicoveLabel)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
+
+                            SongListToolbar(
+                                searchText: $searchText,
+                                prompt: "搜索歌曲",
+                                isBookmarked: isCollected ?? false,
+                                onBookmark: { onToggleCollect?() }
+                            )
+
+                            countAndDownloadRow
+
+                            LazyVStack(spacing: 0) {
+                                ForEach(Array(filteredSongs.enumerated()), id: \.element.identityKey) { index, song in
+                                    SongCell(song: song, glassRow: false) {
+                                        player.play(songs: filteredSongs, startAt: index)
+                                    }
+                                }
+                            }
+                            .padding(.bottom, 140)
                         }
+                        .padding(.horizontal, 16)
                     }
-                    .padding(.bottom, 130)
                 }
-                .padding(.horizontal, 16)
-            }
-        }
-        .ignoresSafeArea(edges: .top)
-        .sonicoveScrollIndicatorsHidden()
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
+                .ignoresSafeArea(edges: .top)
+                .sonicoveScrollIndicatorsHidden()
+
+                // 浮动返回圆钮：盖在封面上，不占行高
                 BackCircleButton()
+                    .padding(.leading, 16)
+                    .padding(.top, geo.safeAreaInsets.top + 4)
             }
+            .ignoresSafeArea(edges: .top)
         }
+        .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
     }
 
     private var actionRow: some View {
