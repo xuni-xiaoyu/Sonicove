@@ -1000,7 +1000,7 @@ struct AppleMusicCompactQueueContent: View {
     /// 连续拖动：手指每越过一行就把这首歌移到那一行，松手才结束
     private func reorderGesture(row: Int, song: Song) -> AnyGesture<Void> {
         AnyGesture(
-        DragGesture(minimumDistance: 16, coordinateSpace: .named("queueList"))
+        DragGesture(minimumDistance: 4, coordinateSpace: .named("queueList"))
             .onChanged { value in
                 guard player.upcomingQueue.count > 1 else { return }
                 if dragStartRow == nil {
@@ -1580,7 +1580,8 @@ private struct OptionalDragGesture: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if let gesture {
-            content.gesture(gesture)
+            // 高优先级：放在 ScrollView 里也不会被滚动手势吃掉
+            content.highPriorityGesture(gesture)
         } else {
             content
         }

@@ -1871,3 +1871,246 @@ struct SongListToolbar: View {
         }
     }
 }
+
+// MARK: - 沉浸式歌单 / 榜单页（所有能打开的歌单统一成这一套）
+
+/// 大封面 + 居中标题 + 三圆钮（随机 / 播放 / 收藏）+ 简介 + 搜索与收藏工具条 + 批量下载 + 曲目列表。
+/// 榜榜单、平台歌单、本地歌单一律复用这一套布局，避免各处长得不一样。
+struct ImmersiveSongListPage: View {
+    @EnvironmentObject private var theme: ThemeStore
+    @EnvironmentObject private var player: PlayerManager
+
+    var coverURL: URL?
+    var title: String
+    var subtitle: String
+    var countText: String
+    var descriptionText: String = ""
+    var songs: [Song]
+    /// 收藏状态与切换（不需要收藏时传 nil）
+    var isCollected: Bool? = nil
+    var onToggleCollect: (() -> Void)? = nil
+    /// 额外动作（本地歌单的「添加歌曲」）
+    var extraActionIcon: String? = nil
+    var onExtraAction: (() -> Void)? = nil
+
+    @State private var searchText = ""
+    @State private var descriptionExpanded = false
+    @State private var showDownload = false
+
+    private var filteredSongs: [Song] {
+        let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !keyword.isEmpty else { return songs }
+        return songs.filter {
+            $0.name.lowercased().contains(keyword)
+                || $0.artists.lowercased().contains(keyword)
+                || $0.album.lowercased().contains(keyword)
+        }
+    }
+
+    private var coverHeight: CGFloat {
+        min(max(UIScreen.main.bounds.height * 0.42, 300), 420)
+    }
+
+    private var bottomTint: Color {
+        if theme.backgroundSyncAll, let custom = theme.customBackground { return custom }
+        return Color.sonicoveBackground
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                GeometryReader { proxy in
+                    CoverImage(url: coverURL, size: proxy.size.width, cornerRadius: 0)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .clipped()
+                        .overlay(alignment: .top) {
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.32), .clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 150)
+                            .allowsHitTesting(false)
+                        }
+                        .overlay(alignment: .bottom) {
+                            LinearGradient(
+                                colors: [.clear, bottomTint],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 300)
+                            .allowsHitTesting(false)
+                        }
+                }
+                .frame(height: coverHeight)
+
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(spacing: 5) {
+                        Text(title)
+                            .font(SonicoveFont.appFont(22, .semibold))
+                            .foregroundStyle(Color.sonicoveLabel)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(3)
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(SonicoveFont.appFont(14, .medium))
+                                .foregroundStyle(Color.sonicoveComment)
+                                .lineLimit(1)
+                        }
+                        Text(countText)
+                            .font(SonicoveFont.appFont(12))
+                            .foregroundStyle(Color.sonicoveComment.opacity(0.8))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, -28)
+
+                    actionRow
+
+                    if !descriptionText.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(descriptionText)
+                                .font(SonicoveFont.appFont(13))
+                                .foregroundStyle(Color.sonicoveLabel.opacity(0.82))
+                                .lineLimit(descriptionExpanded ? nil : 3)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button {
+                                SonicoveHaptics.select()
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    descriptionExpanded.toggle()
+                                }
+                            } label: {
+                                Text(descriptionExpanded ? "收起" : "更多")
+                                    .font(SonicoveFont.appFont(13, .semibold))
+                                    .foregroundStyle(Color.sonicoveLabel)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    SongListToolbar(
+                        searchText: $searchText,
+                        prompt: "搜索歌曲",
+                        isBookmarked: isCollected ?? false,
+                        onBookmark: { onToggleCollect?() }
+                    )
+
+                    countAndDownloadRow
+
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(filteredSongs.enumerated()), id: \.element.identityKey) { index, song in
+                            SongCell(song: song, glassRow: false) {
+                                player.play(songs: filteredSongs, startAt: index)
+                            }
+                        }
+                    }
+                    .padding(.bottom, 130)
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .ignoresSafeArea(edges: .top)
+        .sonicoveScrollIndicatorsHidden()
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                BackCircleButton()
+            }
+        }
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 14) {
+            Button {
+                SonicoveHaptics.tap()
+                guard !filteredSongs.isEmpty else { return }
+                player.play(songs: filteredSongs.shuffled(), startAt: 0)
+            } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                    .frame(width: 50, height: 50)
+                    .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                    .contentShape(Circle())
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+            .disabled(songs.isEmpty)
+
+            Button {
+                SonicoveHaptics.tap()
+                guard !filteredSongs.isEmpty else { return }
+                player.play(songs: filteredSongs, startAt: 0)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 16, weight: .bold))
+                    Text("播放")
+                        .font(SonicoveFont.appFont(17, .semibold))
+                }
+                .foregroundStyle(Color.sonicoveBackground)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(Capsule().fill(Color.sonicoveLabel))
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.97))
+            .disabled(songs.isEmpty)
+
+            if let icon = extraActionIcon {
+                Button {
+                    SonicoveHaptics.tap()
+                    onExtraAction?()
+                } label: {
+                    Image(systemName: icon)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .frame(width: 50, height: 50)
+                        .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+            } else if onToggleCollect != nil {
+                Button {
+                    SonicoveHaptics.tap()
+                    onToggleCollect?()
+                } label: {
+                    Image(systemName: (isCollected ?? false) ? "checkmark" : "plus")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle((isCollected ?? false) ? Color.sonicoveAmber : Color.sonicoveLabel)
+                        .frame(width: 50, height: 50)
+                        .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var countAndDownloadRow: some View {
+        HStack(spacing: 8) {
+            Text("\(filteredSongs.count) 首歌曲")
+                .font(SonicoveFont.appFont(13, .semibold))
+                .foregroundStyle(Color.sonicoveComment)
+            Spacer(minLength: 8)
+            Button {
+                SonicoveHaptics.tap()
+                showDownload = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("批量下载")
+                        .font(SonicoveFont.appFont(13, .semibold))
+                }
+                .foregroundStyle(Color.sonicoveAmber)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(Color.sonicoveAmber.opacity(0.16)))
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.96))
+            .disabled(filteredSongs.isEmpty)
+        }
+        .sheet(isPresented: $showDownload) {
+            DownloadSheet(songs: filteredSongs, title: title)
+        }
+    }
+}

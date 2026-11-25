@@ -74,7 +74,7 @@ struct PlaylistSquareView: View {
                 VStack(spacing: 0) {
                     headerTitle
                         .padding(.horizontal, 20)
-                        .padding(.top, 54)
+                        .padding(.top, 6)
                         .padding(.bottom, 10)
                         .background(alignment: .top) {
                             // 顶部柔化过渡：向下滚动时标题与内容不再直接压叠，

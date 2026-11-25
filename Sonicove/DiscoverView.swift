@@ -2224,51 +2224,25 @@ struct QQTopListDetailView: View {
     var body: some View {
         let _ = theme.accent
         ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
-                if loading {
-                    SonicoveDetailSongsLoadingState(coverSize: 88, rowCount: 10, showsRank: false)
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load() }
-                    }
-                } else {
-                    List {
-                        Section {
-                            HStack(spacing: 12) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    SonicoveHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: 0)
-                                }
-                                GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    SonicoveHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
-                                }
-                                SonicoveDownloadButton(songs: playlistSongsForDownload)
-                            }
-                            .listRowBackground(Color.clear)
-                            .padding(.vertical, 8)
-                        }
-                        Section {
-                            ForEach(Array(filteredTracks.enumerated()), id: \.element.identityKey) { index, song in
-                                SongCell(song: song, glassRow: true) {
-                                    player.play(songs: filteredTracks, startAt: index)
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            }
-                        }
-                    }
-                    .sonicoveScrollContentBackgroundHidden()
-                    .listStyle(.plain)
+            GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
+            if loading {
+                SonicoveDetailSongsLoadingState(coverSize: 96, rowCount: 10, showsRank: false)
+            } else if let errorMessage {
+                ErrorStateView(message: errorMessage) {
+                    Task { await load() }
                 }
+            } else {
+                ImmersiveSongListPage(
+                    coverURL: tracks.first?.coverURL,
+                    title: name,
+                    subtitle: "QQ音乐",
+                    countText: "\(tracks.count) 首",
+                    songs: tracks
+                )
+                .navigationTitle("")
+                .navigationBarTitleDisplayMode(.inline)
             }
-            }
-            .navigationTitle(sonicoveChartName(name))
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: sonicoveLocalized("搜索榜单歌曲", "Search chart songs"))
+        }
         .task { await load() }
     }
 
@@ -2590,52 +2564,25 @@ struct TopListDetailView: View {
     var body: some View {
         let _ = theme.accent
         ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
-                if loading {
-                    SonicoveDetailSongsLoadingState(coverSize: 88, rowCount: 10, showsRank: false)
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load() }
-                    }
-                } else {
-                    List {
-                        header
-                        Section {
-                            HStack(spacing: 12) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    SonicoveHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: 0)
-                                }
-                                GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    SonicoveHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
-                                }
-                                SonicoveDownloadButton(songs: playlistSongsForDownload)
-                            }
-                            .listRowBackground(Color.clear)
-                            .padding(.vertical, 8)
-                        }
-                        Section {
-                            ForEach(Array(filteredTracks.enumerated()), id: \.element.identityKey) { index, song in
-                                SongCell(song: song, glassRow: true) {
-                                    player.play(songs: filteredTracks, startAt: index)
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            }
-                        }
-                    }
-                    .sonicoveScrollContentBackgroundHidden()
-                    .listStyle(.plain)
+            GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
+            if loading {
+                SonicoveDetailSongsLoadingState(coverSize: 96, rowCount: 10, showsRank: false)
+            } else if let errorMessage {
+                ErrorStateView(message: errorMessage) {
+                    Task { await load() }
                 }
+            } else {
+                ImmersiveSongListPage(
+                    coverURL: topList.coverURL,
+                    title: sonicoveChartName(topList.name),
+                    subtitle: "网易云音乐",
+                    countText: "\(tracks.count) 首 · \(sonicoveChartSubtitle(topList.updateFrequency))",
+                    songs: tracks
+                )
+                .navigationTitle("")
+                .navigationBarTitleDisplayMode(.inline)
             }
-            }
-            .navigationTitle(sonicoveChartName(topList.name))
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: sonicoveLocalized("搜索榜单歌曲", "Search chart songs"))
+        }
         .task { await load() }
     }
 
@@ -2735,54 +2682,27 @@ struct KugouTopListDetailView: View {
     var body: some View {
         let _ = theme.accent
         ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
-                if loading {
-                    SonicoveDetailSongsLoadingState(coverSize: 88, rowCount: 10, showsRank: false)
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load() }
-                    }
-                } else if tracks.isEmpty {
-                    EmptyStateView(icon: "music.note.list", text: sonicoveLocalized("该排行榜暂无歌曲", "This chart has no songs yet"))
-                } else {
-                    List {
-                        header
-                        Section {
-                            HStack(spacing: 12) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    SonicoveHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: 0)
-                                }
-                                GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    SonicoveHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
-                                }
-                                SonicoveDownloadButton(songs: playlistSongsForDownload)
-                            }
-                            .listRowBackground(Color.clear)
-                            .padding(.vertical, 8)
-                        }
-                        Section {
-                            ForEach(Array(filteredTracks.enumerated()), id: \.element.identityKey) { index, song in
-                                SongCell(song: song, glassRow: true) {
-                                    player.play(songs: filteredTracks, startAt: index)
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            }
-                        }
-                    }
-                    .sonicoveScrollContentBackgroundHidden()
-                    .listStyle(.plain)
+            GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
+            if loading {
+                SonicoveDetailSongsLoadingState(coverSize: 96, rowCount: 10, showsRank: false)
+            } else if let errorMessage {
+                ErrorStateView(message: errorMessage) {
+                    Task { await load() }
                 }
+            } else if tracks.isEmpty {
+                EmptyStateView(icon: "music.note.list", text: sonicoveLocalized("该排行榜暂无歌曲", "This chart has no songs yet"))
+            } else {
+                ImmersiveSongListPage(
+                    coverURL: topList.coverURL,
+                    title: topList.name,
+                    subtitle: "酷狗音乐",
+                    countText: "\(tracks.count) 首",
+                    songs: tracks
+                )
+                .navigationTitle("")
+                .navigationBarTitleDisplayMode(.inline)
             }
-            }
-            .navigationTitle(sonicoveChartName(topList.name))
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: sonicoveLocalized("搜索榜单歌曲", "Search chart songs"))
+        }
         .task { await load() }
     }
 
