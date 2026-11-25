@@ -649,8 +649,15 @@ struct PlaylistSquareView: View {
             case .kugou:
                 loadedCategories = try await KugouMusicAPI.shared.playlistCategories()
             case .kuwo, .migu:
-                // 附加平台不提供分类列表，只保留「全部」
-                loadedCategories = [.all]
+                // 附加平台没有官方分类接口，用固定关键词提供常用分类
+                let names = ["全部", "华语", "流行", "摇滚", "民谣", "电子", "古典", "英文"]
+                loadedCategories = names.map { name in
+                    PlaylistSquareCategory(
+                        id: name == "全部" ? PlaylistSquareCategory.all.id : "\(requestedSource.rawValue)-\(name)",
+                        name: name,
+                        remoteID: nil
+                    )
+                }
             }
         } catch {
             loadedCategories = [.all]

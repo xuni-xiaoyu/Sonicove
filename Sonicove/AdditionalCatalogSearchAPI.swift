@@ -144,7 +144,9 @@ enum AdditionalCatalogSearchAPI {
         let root = try await kuwoSearch(keyword: keyword, limit: limit, type: "playlist")
         let items = dictionaries(in: root["abslist"] ?? root["playlist"] ?? root["list"] ?? root["data"])
         return items.compactMap { item in
-            guard let id = positiveIdentifier(item["playlistid"] ?? item["playlistId"] ?? item["id"]) else { return nil }
+            guard let id = positiveIdentifier(
+                item["playlistid"] ?? item["playlistId"] ?? item["DC_TARGETID"] ?? item["id"]
+            ) else { return nil }
             return Playlist(
                 id: id,
                 name: text(item["name"] ?? item["title"] ?? item["playlistname"]) ?? "未命名歌单",
@@ -192,9 +194,11 @@ enum AdditionalCatalogSearchAPI {
             limit: limit,
             switchValue: "{\"song\":0,\"album\":0,\"singer\":0,\"tagSong\":0,\"mvSong\":0,\"bestShow\":0,\"songlist\":1,\"lyricSong\":0}"
         )
-        let values = dictionaries(in: root["songListResultData"])
-            + dictionaries(in: root["songlistResultData"])
-            + dictionaries(in: root["result"])
+        // 咪咕返回的是 { totalCount, correct, result: [歌单] }，只取数组本身，
+        // 否则 dictionaries() 会把总条数等包装字段当成歌单。
+        let values = playlistItems(in: root["songListResultData"])
+            + playlistItems(in: root["songlistResultData"])
+            + playlistItems(in: root["result"])
         return values.compactMap { item in
             guard let id = int(item["id"] ?? item["playlistId"] ?? item["contentId"]), id > 0 else { return nil }
             return Playlist(
@@ -340,9 +344,9 @@ enum AdditionalCatalogSearchAPI {
     }
 
     private static func kuwoSong(_ item: [String: Any]) -> Song? {
-        let rawID = text(item["MUSICRID"]) ?? text(item["id"]) ?? text(item["musicrid"])
+        let rawID = text(item["MUSICRID"]) ?? text(item["id"]) ?? text(item["musicrid"]) ?? text(item["rid"])
         let idText = rawID?.replacingOccurrences(of: "MUSIC_", with: "") ?? ""
-        guard let id = Int(idText), id > 0 else { return nil }
+        guard let id = Int(idText.filter(\.isNumber)), id > 0 else { return nil }
         let duration = seconds(item["DURATION"] ?? item["duration"])
         let image = kuwoImageURL(text(item["web_albumpic_short"]) ?? text(item["albumpic"]) ?? text(item["PICPATH"]) ?? text(item["hts_MVPIC"]))
         return Song(
@@ -421,7 +425,7 @@ enum AdditionalCatalogSearchAPI {
         return Song(
             id: id,
             name: text(item["name"]) ?? text(item["songName"]) ?? "",
-            artists: singers.isEmpty ? (text(item["singerList"]) ?? text(item["singerName"]) ?? "") : singers,
+            artists: singers.isEmpty ? (text(item["singerName"]) ?? "") : singers,
             album: text(item["album"]) ?? text(item["albumName"]) ?? album ?? "",
             coverURL: image.flatMap(URL.init(string:)),
             duration: seconds(item["duration"] ?? item["length"]),
@@ -611,6 +615,22 @@ enum AdditionalCatalogSearchAPI {
         let minutes = Int(seconds) / 60
         let remainder = seconds - Double(minutes * 60)
         return String(format: "%02d:%05.2f", minutes, remainder)
+    }
+
+    /// 只取歌单数组：咪咕 / 酷我的返回里包着 totalCount、correct 之类的包装字段，
+    /// 直接递归会把包装字典当成歌单，导致「暂时没有内容」。
+    private static func playlistItems(in value: Any?) -> [[String: Any]] {
+        if let values = value as? [Any] {
+            return values.compactMap { $0 as? [String: Any] }
+        }
+        if let dictionary = value as? [String: Any] {
+            for key in ["result", "list", "songlist", "songList", "abslist", "data"] {
+                if let values = dictionary[key] as? [Any] {
+                    return values.compactMap { $0 as? [String: Any] }
+                }
+            }
+        }
+        return []
     }
 
     private static func dictionaries(in value: Any?) -> [[String: Any]] {
