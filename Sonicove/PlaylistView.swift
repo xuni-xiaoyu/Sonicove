@@ -143,7 +143,6 @@ struct PlaylistView: View {
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
@@ -178,7 +177,10 @@ struct PlaylistView: View {
 
     /// 封面下沿的渐隐色，让标题文字自然过渡到页面背景
     private var coverBottomTint: Color {
-        theme.backgroundSyncAll ? theme.customBackground : Color.sonicoveBackground
+        if theme.backgroundSyncAll, let custom = theme.customBackground {
+            return custom
+        }
+        return Color.sonicoveBackground
     }
 
     private var creatorLine: String {
