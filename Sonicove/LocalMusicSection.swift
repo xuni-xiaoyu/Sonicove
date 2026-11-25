@@ -503,6 +503,44 @@ struct LocalPlaylistDetailSheet: View {
         }
     }
 
+    /// 歌单头部：封面 + 歌名 + 首数与平台 + 「全部播放」白色胶囊（参考视频布局）
+    @ViewBuilder
+    private func playlistHeader(_ playlist: LocalPlaylist) -> some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.sonicoveAmber.opacity(0.85), Color.sonicoveAmber.opacity(0.4)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 96, height: 96)
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 34, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(playlist.name)
+                        .font(SonicoveFont.appFont(20, .bold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .lineLimit(2)
+                    Text("本地歌单")
+                        .font(SonicoveFont.appFont(12, .medium))
+                        .foregroundStyle(Color.sonicoveComment)
+                    Text(sonicoveLocalSongCountText(playlist.songs.count))
+                        .font(SonicoveFont.appFont(12))
+                        .foregroundStyle(Color.sonicoveComment)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.top, 4)
+    }
+
     var body: some View {
         SonicoveNavigationStack {
             ZStack {
@@ -511,21 +549,26 @@ struct LocalPlaylistDetailSheet: View {
                 if let playlist {
                     List {
                         Section {
-                            HStack(spacing: 12) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
+                            playlistHeader(playlist)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                            PlaylistActionRow(
+                                count: visibleSongs.count,
+                                songs: playlistSongsForDownload,
+                                onPlay: {
                                     let songs = visibleSongs.map(\.element)
                                     guard !songs.isEmpty else { return }
                                     player.play(songs: songs, startAt: 0)
-                                }
-                                GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
+                                },
+                                onShuffle: {
                                     let songs = visibleSongs.map(\.element)
                                     guard !songs.isEmpty else { return }
                                     player.play(songs: songs.shuffled(), startAt: 0)
                                 }
-                                SonicoveDownloadButton(songs: playlistSongsForDownload)
-                            }
+                            )
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         }
-                        .listRowBackground(Color.clear)
                         Section {
                             if visibleSongs.isEmpty {
                                 EmptyStateView(icon: "magnifyingglass", text: "没有找到匹配歌曲")
@@ -1056,6 +1099,82 @@ struct LikedSongsSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
+        }
+    }
+}
+
+
+// MARK: - 歌单动作行（全部播放 / 随机 / 批量下载，参考视频）
+
+struct PlaylistActionRow: View {
+    let count: Int
+    let songs: [Song]
+    let onPlay: () -> Void
+    let onShuffle: () -> Void
+
+    @State private var showDownload = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                Button {
+                    SonicoveHaptics.tap()
+                    onPlay()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 15, weight: .bold))
+                        Text("全部播放")
+                            .font(SonicoveFont.appFont(16, .bold))
+                    }
+                    .foregroundStyle(Color.sonicoveBackground)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background { Capsule().fill(Color.sonicoveLabel) }
+                }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.97))
+                .disabled(songs.isEmpty)
+
+                Button {
+                    SonicoveHaptics.tap()
+                    onShuffle()
+                } label: {
+                    Image(systemName: "shuffle")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .frame(width: 48, height: 48)
+                        .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+                .disabled(songs.isEmpty)
+            }
+            HStack(spacing: 8) {
+                Text("\(count) 首歌曲")
+                    .font(SonicoveFont.appFont(12, .medium))
+                    .foregroundStyle(Color.sonicoveComment)
+                Spacer(minLength: 8)
+                Button {
+                    SonicoveHaptics.tap()
+                    showDownload = true
+                } label: {
+                    // 参考视频：红底白字的「批量下载」胶囊
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("批量下载")
+                            .font(SonicoveFont.appFont(13, .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background { Capsule().fill(Color.sonicoveAmber) }
+                }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.96))
+                .disabled(songs.isEmpty)
+            }
+        }
+        .sheet(isPresented: $showDownload) {
+            DownloadSheet(songs: songs, title: "")
         }
     }
 }

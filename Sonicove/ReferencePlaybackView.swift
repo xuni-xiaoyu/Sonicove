@@ -897,13 +897,14 @@ struct AppleMusicPlaybackControls: View {
 
 struct AppleMusicCompactQueueContent: View {
     @EnvironmentObject private var player: PlayerManager
-    /// 是否处于排序状态（标题栏「排序 / 完成」切换）
-    @State private var isReordering = false
+    /// 拖动排序直接生效，不再需要进「排序」模式
     /// 正在拖动的歌曲标识（用 key 跟踪，交换后依然有效）
     @State private var draggedKey: String?
     /// 本次拖动起始行与上一次已经落到的行（用于连续换位）
     @State private var dragStartRow: Int?
     @State private var dragCurrentRow: Int?
+    /// 拖动中那一行的视觉位移
+    @State private var dragLift: CGFloat = 0
 
     /// 队列行高（与 AppleMusicCompactQueueRow 的实际高度保持一致）
     static let rowHeight: CGFloat = 54
@@ -946,32 +947,6 @@ struct AppleMusicCompactQueueContent: View {
                 Text("\(player.upcomingQueue.count) 首")
                     .font(SonicoveFont.appFont(12, .regular, .monospaced))
                     .foregroundStyle(.white.opacity(0.46))
-                Button {
-                    SonicoveHaptics.tap()
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        isReordering.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        if isReordering {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                        Text(isReordering
-                             ? sonicoveLocalized("完成", "Done")
-                             : sonicoveLocalized("排序", "Reorder"))
-                            .font(SonicoveFont.appFont(12, .semibold))
-                    }
-                    .foregroundStyle(isReordering ? Color.black.opacity(0.76) : .white.opacity(0.86))
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(
-                        isReordering ? AnyShapeStyle(.white.opacity(0.86)) : AnyShapeStyle(.white.opacity(0.14)),
-                        in: Capsule()
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(player.upcomingQueue.count < 2)
             }
 
             if player.upcomingQueue.isEmpty {
@@ -990,7 +965,7 @@ struct AppleMusicCompactQueueContent: View {
                             AppleMusicCompactQueueRow(
                                 index: item.index,
                                 song: item.song,
-                                isReordering: isReordering
+                                isReordering: draggedKey == item.song.identityKey
                             )
                             .frame(height: Self.rowHeight)
                             .background {
@@ -999,6 +974,8 @@ struct AppleMusicCompactQueueContent: View {
                                         .fill(Color.white.opacity(0.10))
                                 }
                             }
+                            // 拖动中的那行跟随手指偏移，其余行随空位流动
+                            .offset(y: draggedKey == item.song.identityKey ? dragLift : 0)
                             .zIndex(draggedKey == item.song.identityKey ? 1 : 0)
                             .simultaneousGesture(reorderGesture(row: row, song: item.song))
                         }
@@ -1006,6 +983,8 @@ struct AppleMusicCompactQueueContent: View {
                     .padding(.vertical, 2)
                 }
                 .coordinateSpace(name: "queueList")
+                // 拖动排序时不裁剪被拖动行，保证它跟着手指走时不被切掉
+                .scrollClipDisabledCompat()
                 .mask(
                     LinearGradient(
                         colors: [.black, .black, .clear],
@@ -1022,13 +1001,15 @@ struct AppleMusicCompactQueueContent: View {
     private func reorderGesture(row: Int, song: Song) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .named("queueList"))
             .onChanged { value in
-                guard isReordering, player.upcomingQueue.count > 1 else { return }
+                guard player.upcomingQueue.count > 1 else { return }
                 if dragStartRow == nil {
                     dragStartRow = row
                     dragCurrentRow = row
                     draggedKey = song.identityKey
                     SonicoveHaptics.select()
                 }
+                // 拖动中的行跟着手指走，视觉上就是「直接拖着动」
+                dragLift = value.translation.height
                 guard let start = dragStartRow else { return }
                 let delta = Int((value.translation.height / Self.rowHeight).rounded())
                 let target = max(0, min(start + delta, player.upcomingQueue.count - 1))
@@ -1037,6 +1018,9 @@ struct AppleMusicCompactQueueContent: View {
                 moveDraggedSong(toRow: target)
             }
             .onEnded { _ in
+                withAnimation(.easeOut(duration: 0.16)) {
+                    dragLift = 0
+                }
                 dragStartRow = nil
                 dragCurrentRow = nil
                 draggedKey = nil
@@ -1102,7 +1086,7 @@ private struct AppleMusicCompactQueueRow: View {
 
     let index: Int
     let song: Song
-    /// 是否处于排序状态（三横杠可用）
+    /// 正在被拖动（高亮三横杠）
     var isReordering: Bool = false
 
     var body: some View {
@@ -1136,12 +1120,12 @@ private struct AppleMusicCompactQueueRow: View {
             }
             .buttonStyle(.plain)
 
-            // 三横杠：排序状态下按住这里即可上下连续拖动
+            // 三横杠只是提示：整行都可以按住直接拖，不需要先点「排序」
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(isReordering ? 0.72 : 0.28))
+                .foregroundStyle(.white.opacity(isReordering ? 0.85 : 0.32))
                 .frame(width: 30, height: 44)
-                .contentShape(Rectangle())
+                .allowsHitTesting(false)
         }
         .padding(.vertical, 4)
         .contextMenu {
@@ -1565,3 +1549,17 @@ private struct MiniLyricsPreview: View {
 }
 
 
+
+
+// MARK: - 滚动裁剪兼容（iOS 16 以下不加，避免遮挡圆角）
+
+private extension View {
+    @ViewBuilder
+    func scrollClipDisabledCompat() -> some View {
+        if #available(iOS 16.0, *) {
+            self.scrollClipDisabled()
+        } else {
+            self
+        }
+    }
+}

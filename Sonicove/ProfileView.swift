@@ -217,8 +217,7 @@ struct ProfileView: View {
                     }
                     customAvatarCard
                     accountEntryCard
-                    recentPlayedCard
-                    downloadManagementCard
+                    recentAndDownloadsCard
                     appearanceCard
                     profileVersionFooter
                 }
@@ -519,27 +518,64 @@ struct ProfileView: View {
     }
 
     /// 头像 / 宫格点到「账号」时：让账号面板轻微高亮，避免看不出入口在哪
-    /// 最近播放入口：原来挂在歌单页的「最近播放」折叠到这里，位于下载管理上方
-    private var recentPlayedCard: some View {
+    /// 最近播放 + 下载管理：同一张卡片里上下两行，中间只有细分割线，没有任何间距
+    private var recentAndDownloadsCard: some View {
+        VStack(spacing: 0) {
+            profileEntryRow(
+                icon: "clock.fill",
+                iconTint: Color(red: 0.98, green: 0.60, blue: 0.18),
+                title: sonicoveLocalized("最近播放", "Recently played"),
+                trailingText: player.history.isEmpty ? nil : "\(player.history.count)"
+            ) {
+                showHistory = true
+            }
+            Rectangle()
+                .fill(Color.sonicoveLabel.opacity(0.08))
+                .frame(height: 1)
+                .padding(.leading, 64)
+            profileEntryRow(
+                icon: "arrow.down.circle.fill",
+                iconTint: Color(red: 0.15, green: 0.51, blue: 0.96),
+                title: sonicoveLocalized("下载管理", "Downloads"),
+                trailingText: nil
+            ) {
+                showDownloadManager = true
+            }
+        }
+        .background {
+            SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .sonicoveCardShadow(radius: 8, y: 3)
+    }
+
+    /// 卡片里的入口行：彩色圆形图标 + 标题 + 右侧数量 + 箭头
+    private func profileEntryRow(
+        icon: String,
+        iconTint: Color,
+        title: String,
+        trailingText: String?,
+        action: @escaping () -> Void
+    ) -> some View {
         Button {
             SonicoveHaptics.tap()
-            showHistory = true
+            action()
         } label: {
             HStack(spacing: 14) {
                 ZStack {
                     Circle()
-                        .fill(Color(red: 0.36, green: 0.55, blue: 0.95))
+                        .fill(iconTint)
                         .frame(width: 34, height: 34)
-                    Image(systemName: "clock.arrow.circlepath")
+                    Image(systemName: icon)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                Text(sonicoveLocalized("最近播放", "Recently played"))
+                Text(title)
                     .font(SonicoveFont.appFont(16, .semibold))
                     .foregroundStyle(Color.sonicoveLabel)
                 Spacer(minLength: 8)
-                if !player.history.isEmpty {
-                    Text("\(player.history.count)")
+                if let trailingText {
+                    Text(trailingText)
                         .font(SonicoveFont.appFont(13, .medium))
                         .foregroundStyle(Color.sonicoveComment)
                 }
@@ -549,45 +585,9 @@ struct ProfileView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 15)
-            .background {
-                SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.98))
-        .sonicoveCardShadow(radius: 8, y: 3)
-    }
-
-    /// 下载管理入口：蓝色圆形下载图标 + 右侧箭头
-    private var downloadManagementCard: some View {
-        Button {
-            SonicoveHaptics.tap()
-            showDownloadManager = true
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.system(size: 22))
-                    .foregroundStyle(Color.white, Color(red: 0.15, green: 0.51, blue: 0.96))
-                    .frame(width: 34, height: 34)
-                Text(sonicoveLocalized("下载管理", "Downloads"))
-                    .font(SonicoveFont.appFont(16, .semibold))
-                    .foregroundStyle(Color.sonicoveLabel)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveComment.opacity(0.6))
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 15)
-            .background {
-                SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.98))
-        .sonicoveCardShadow(radius: 8, y: 3)
+        .buttonStyle(GlassPressButtonStyle(scale: 0.985))
     }
 
     /// 外观：跟随系统 / 浅色 / 深色（原设置页的「主题模式」，移到这里）
