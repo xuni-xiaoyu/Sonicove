@@ -75,6 +75,20 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.33",
+            version: "1.7.33",
+            title: "歌单页封面模糊底与三圆钮",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "歌单 / 榜单详情改为封面模糊铺满整页，壁纸不再从内容区透出来",
+                "三个圆钮对齐参考图：左→顺序播放、中白色胶囊播放、右↓下载",
+                "简介「更多 / 收起」移到右下角"
+            ],
+            fixes: []
+        ),
+        VersionLog(
             id: "1.7.32",
             version: "1.7.32",
             title: "真正的沉浸式歌单页",
