@@ -12,8 +12,8 @@ enum RootTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .discover: return "主页"
-        case .playlists: return "精选"
+        case .discover: return "推荐"
+        case .playlists: return "发现"
         case .library: return "歌单"
         case .profile: return "我的"
         case .search: return "搜索"

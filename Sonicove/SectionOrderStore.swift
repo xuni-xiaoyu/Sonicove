@@ -7,8 +7,8 @@ enum SectionOrderStore {
     static let homeKey = "sonicove.home.sectionOrder"
     static let profileKey = "sonicove.profile.sectionOrder"
 
-    /// 音乐库板块默认顺序
-    static let libraryDefaults = ["我的歌单", "最近播放", "本地音乐库"]
+    /// 音乐库板块默认顺序：本地歌单在最前（与参考图一致）
+    static let libraryDefaults = ["本地音乐库", "我的歌单", "最近播放"]
     /// 主页板块默认顺序
     static let homeDefaults = ["每日推荐", "排行榜", "新碟上架", "歌手"]
     /// 我的界面板块默认顺序
@@ -18,7 +18,7 @@ enum SectionOrderStore {
     static func load(_ key: String, defaults: [String]) -> [String] {
         let storedOrder = UserDefaults.standard.stringArray(forKey: key)
         var order = storedOrder ?? defaults
-        if key == libraryKey, order == ["本地音乐库", "我的歌单", "最近播放"] {
+        if key == libraryKey, order == ["我的歌单", "最近播放", "本地音乐库"] {
             order = libraryDefaults
         }
         if key == profileKey {

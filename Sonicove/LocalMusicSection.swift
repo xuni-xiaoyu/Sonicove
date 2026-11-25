@@ -27,7 +27,181 @@ struct LocalMusicSection: View {
     @State private var syncing = false
     @State private var syncMessage = ""
     @State private var showSyncPicker = false
+    @State private var showLikedSongs = false
     @State private var selectedSyncTargets: Set<SyncTarget> = []
+
+    /// 我喜欢的音乐（红心收藏，本机保存，登录网易云后同步）
+    private var favoritesCard: some View {
+        Button {
+            SonicoveHaptics.tap()
+            showLikedSongs = true
+        } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.95, green: 0.33, blue: 0.31), Color(red: 0.85, green: 0.16, blue: 0.19)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 58, height: 58)
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("我喜欢的音乐")
+                        .font(SonicoveFont.appFont(16, .semibold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .lineLimit(1)
+                    Text("红心歌曲保存在本机，登录网易云可同步")
+                        .font(SonicoveFont.appFont(12))
+                        .foregroundStyle(Color.sonicoveComment)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveComment.opacity(0.55))
+            }
+            .padding(14)
+            .background { SonicoveSurface(shape: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .sonicoveCardShadow(radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 空态：中间图标 + 说明 + 导入歌单红色胶囊按钮
+    private var emptyLocalState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "music.note.list")
+                .font(.system(size: 54, weight: .light))
+                .foregroundStyle(Color.sonicoveComment.opacity(0.5))
+            Text("还没有本地歌单")
+                .font(SonicoveFont.appFont(17, .semibold))
+                .foregroundStyle(Color.sonicoveLabel)
+            Text("可以导入其他音乐软件的歌单，或在歌曲页面点「加入歌单」")
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 26)
+            Button {
+                SonicoveHaptics.tap()
+                showImport = true
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("导入歌单")
+                        .font(SonicoveFont.appFont(15, .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .background { Capsule().fill(Color.sonicoveAmber) }
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.96))
+            .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+
+    /// 本地歌单列表（与参考图一致的整块卡片）
+    private var localPlaylistList: some View {
+        VStack(spacing: 0) {
+            ForEach(store.playlists) { playlist in
+                Button {
+                    selected = playlist
+                } label: {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(LinearGradient(colors: [Color.sonicoveAmber.opacity(0.75), Color.sonicoveAmber.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 56, height: 56)
+                            Image(systemName: "music.note.list")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(playlist.name)
+                                .font(SonicoveFont.appFont(15, .medium))
+                                .foregroundStyle(Color.sonicoveLabel)
+                                .lineLimit(1)
+                            Text(sonicoveLocalSongCountText(playlist.songs.count))
+                                .font(SonicoveFont.appFont(12))
+                                .foregroundStyle(Color.sonicoveComment)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.sonicoveComment.opacity(0.6))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button {
+                        store.movePlaylist(id: playlist.id, offset: -1)
+                    } label: {
+                        Label("移到前面", systemImage: "arrow.up")
+                    }
+                    Button {
+                        store.movePlaylist(id: playlist.id, offset: 1)
+                    } label: {
+                        Label("移到后面", systemImage: "arrow.down")
+                    }
+                    Button(role: .destructive) {
+                        SonicoveHaptics.tap()
+                        store.deletePlaylist(id: playlist.id)
+                        ToastCenter.shared.show("已删除本地歌单")
+                    } label: {
+                        Label("删除歌单", systemImage: "trash")
+                    }
+                }
+                Divider().overlay(Color.sonicoveComment.opacity(0.12))
+            }
+        }
+        .padding(.vertical, 6)
+        .background { SonicoveSurface(shape: RoundedRectangle(cornerRadius: 22, style: .continuous)) }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .sonicoveCardShadow(radius: 8, y: 3)
+    }
+
+    /// 同步 / 排序等次要入口，收成一行小胶囊，不抢主视觉
+    private var secondaryActions: some View {
+        HStack(spacing: 10) {
+            GlassButton(
+                title: syncing ? "正在同步歌单…" : "一键同步歌单",
+                systemName: "arrow.triangle.2.circlepath"
+            ) {
+                showSyncPicker = true
+            }
+            .disabled(syncing)
+            Button {
+                SonicoveHaptics.tap()
+                showPlaylistOrder = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("排序")
+                        .font(SonicoveFont.appFont(13, .medium))
+                }
+                .foregroundStyle(Color.sonicoveComment)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .background { SonicoveGlass(shape: Capsule()) }
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+        }
+    }
 
     private var emptyLocalPlaylistText: String {
         if languageRaw == AppLanguage.english.rawValue {
@@ -37,124 +211,25 @@ struct LocalMusicSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("本地音乐库")
-                    .font(SonicoveFont.appFont(21, .bold))
-                    .foregroundStyle(Color.sonicoveLabel)
-                Spacer(minLength: 8)
-                Button {
-                    newName = ""
-                    showCreate = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.sonicoveAmber)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("新建本地歌单")
-                .help("新建本地歌单")
-                Button {
-                    showPlaylistOrder = true
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.sonicoveAmber)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("排序本地歌单")
-                .help("排序本地歌单")
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                GlassButton(
-                    title: syncing ? "正在同步歌单…" : "一键同步歌单",
-                    systemName: "arrow.triangle.2.circlepath",
-                    prominent: true
-                ) {
-                    showSyncPicker = true
-                }
-                .disabled(syncing)
-                Text("选择两个或三个平台，合并同步到一个本地歌单")
-                    .font(SonicoveFont.appFont(11))
-                    .foregroundStyle(Color.sonicoveComment)
-                // 歌单链接导入：平台歌单链接 / 歌单 JSON / 「歌名 - 歌手」文本
-                GlassButton(title: "粘贴或导入歌单", systemName: "square.and.arrow.down") {
-                    SonicoveHaptics.tap()
-                    showImport = true
-                }
-                .padding(.top, 4)
+        VStack(alignment: .leading, spacing: 14) {
+            favoritesCard
+            if store.playlists.isEmpty {
+                emptyLocalState
+            } else {
+                localPlaylistList
             }
             if !syncMessage.isEmpty {
                 Text(syncMessage)
                     .font(SonicoveFont.appFont(12, .medium))
                     .foregroundStyle(Color.sonicoveSage)
             }
-            if store.playlists.isEmpty {
-                EmptyStateView(
-                    icon: "internaldrive",
-                    text: emptyLocalPlaylistText
-                )
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(store.playlists) { playlist in
-                        Button {
-                            selected = playlist
-                        } label: {
-                            HStack(spacing: 12) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(LinearGradient(colors: [Color.sonicoveAmber.opacity(0.75), Color.sonicoveAmber.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                        .frame(width: 56, height: 56)
-                                    Image(systemName: "music.note.list")
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                }
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(playlist.name)
-                                        .font(SonicoveFont.appFont(15, .medium))
-                                        .foregroundStyle(Color.sonicoveLabel)
-                                        .lineLimit(1)
-                                    Text(sonicoveLocalSongCountText(playlist.songs.count))
-                                        .font(SonicoveFont.appFont(12))
-                                        .foregroundStyle(Color.sonicoveComment)
-                                }
-                                Spacer(minLength: 8)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(Color.sonicoveComment.opacity(0.6))
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button {
-                                store.movePlaylist(id: playlist.id, offset: -1)
-                            } label: {
-                                Label("移到前面", systemImage: "arrow.up")
-                            }
-                            Button {
-                                store.movePlaylist(id: playlist.id, offset: 1)
-                            } label: {
-                                Label("移到后面", systemImage: "arrow.down")
-                            }
-                            Button(role: .destructive) {
-                                SonicoveHaptics.tap()
-                                store.deletePlaylist(id: playlist.id)
-                                ToastCenter.shared.show("已删除本地歌单")
-                            } label: {
-                                Label("删除歌单", systemImage: "trash")
-                            }
-                        }
-                        Divider().overlay(Color.sonicoveComment.opacity(0.12))
-                    }
-                }
-                .padding(.vertical, 6)
-                .background { SonicoveSurface(shape: RoundedRectangle(cornerRadius: 22, style: .continuous)) }
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .sonicoveCardShadow(radius: 8, y: 3)
-            }
+            secondaryActions
+        }
+        .sheet(isPresented: $showLikedSongs) {
+            LikedSongsSheet()
+                .environmentObject(player)
+                .environmentObject(favorites)
+                .environmentObject(theme)
         }
         .alert("新建本地歌单", isPresented: $showCreate) {
             TextField("歌单名称", text: $newName)
@@ -934,5 +1009,51 @@ struct AddToLocalPlaylistSheet: View {
         SonicoveHaptics.success()
         ToastCenter.shared.show("已创建「\(name)」并加入")
         dismiss()
+    }
+}
+
+// MARK: - 我喜欢的音乐（红心收藏列表）
+
+struct LikedSongsSheet: View {
+    @EnvironmentObject private var player: PlayerManager
+    @EnvironmentObject private var favorites: FavoritesStore
+    @EnvironmentObject private var theme: ThemeStore
+    @Environment(\.dismiss) private var dismiss
+
+    /// 三个平台的红心歌曲按 identityKey 去重合并
+    private var songs: [Song] {
+        var seen = Set<String>()
+        let merged = favorites.neteaseFavoriteSongs + favorites.qqFavoriteSongs + favorites.kugouFavoriteSongs
+        return merged.filter { seen.insert($0.identityKey).inserted }
+    }
+
+    var body: some View {
+        SonicoveNavigationStack {
+            ZStack {
+                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
+                if songs.isEmpty {
+                    EmptyStateView(icon: "heart", text: "还没有红心歌曲\n在播放页点红心即可收藏到本机")
+                } else {
+                    List {
+                        ForEach(Array(songs.enumerated()), id: \.element.identityKey) { index, song in
+                            SongCell(song: song) {
+                                player.play(songs: songs, startAt: index)
+                            }
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        }
+                    }
+                    .sonicoveScrollContentBackgroundHidden()
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle("我喜欢的音乐")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
     }
 }

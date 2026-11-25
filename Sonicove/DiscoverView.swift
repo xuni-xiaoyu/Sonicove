@@ -32,6 +32,8 @@ struct DiscoverView: View {
     @State private var showHomePlatformMenu = false
     @State private var showProfile = false
     @State private var showSectionSort = false
+    /// 主页「推荐歌曲」的批量下载面板
+    @State private var showRecommendDownload = false
     /// 主页板块顺序（每日推荐 / 排行榜，可自定义）
     @State private var homeOrder = SectionOrderStore.load(SectionOrderStore.homeKey, defaults: SectionOrderStore.homeDefaults)
 
@@ -156,9 +158,6 @@ struct DiscoverView: View {
                     ScrollViewReader { proxy in
                     VStack(alignment: .leading, spacing: isNativeClean ? 34 : 26) {
                         header
-                        if !hidePlatformPicker && !isNativeClean {
-                            providerPicker
-                        }
                         if let errorMessage {
                             ErrorStateView(message: errorMessage) {
                                 Task { await load(force: true) }
@@ -170,8 +169,8 @@ struct DiscoverView: View {
                             ForEach(homeOrder.filter { availableSections.contains($0) }, id: \.self) { key in
                                 switch key {
                                 case "每日推荐":
-                                    if source == .netease || !dailySongs.isEmpty {
-                                        dailySection
+                                    if !dailySongs.isEmpty {
+                                        recommendSongsSection
                                             .sectionEntrance(delay: 0)
                                     }
                                 case "新碟上架":
@@ -185,7 +184,7 @@ struct DiscoverView: View {
                                             .sectionEntrance(delay: 0.08)
                                     }
                                 case "排行榜":
-                                    if hasRankData { topListsSection.sectionEntrance(delay: 0.12) }
+                                    if hasRankData { rankRailSection.sectionEntrance(delay: 0.12) }
                                 default:
                                     EmptyView()
                                 }
@@ -282,6 +281,9 @@ struct DiscoverView: View {
                     )
                 )
                     .onDisappear { SectionOrderStore.save(SectionOrderStore.homeKey, homeOrder) }
+            }
+            .sheet(isPresented: $showRecommendDownload) {
+                DownloadSheet(songs: dailySongs, title: "推荐歌曲")
             }
             .sheet(isPresented: $showProfile) {
                 ProfileView(forceHomeBackdrop: true)
@@ -542,13 +544,8 @@ struct DiscoverView: View {
     private var greeting: String {
         let custom = homeGreetingText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !custom.isEmpty { return custom }
-        let hour = Calendar.current.component(.hour, from: Date())
-        if isNativeClean { return "推荐" }
-        switch hour {
-        case 5..<12: return "早上好"
-        case 12..<18: return "下午好"
-        default: return "晚上好"
-        }
+        // 参考图里的主页只显示大标题「推荐」，不再按时段问候
+        return "推荐"
     }
 
     private var discoverLoadingState: some View {
@@ -788,6 +785,179 @@ struct DiscoverView: View {
         case .kugou: return !kugouTopLists.isEmpty
         case .kuwo, .migu: return false
         }
+    }
+
+    // MARK: - 官方排行榜（横向卡片）
+
+    /// 参考图里的「官方排行榜」：横向滑动的封面对齐，名称在封面下方。
+    private var rankRailSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader(title: "官方排行榜")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    if source == .netease {
+                        ForEach(Array(neteaseTopLists.prefix(10))) { topList in
+                            rankRailCard(name: sonicoveChartName(topList.name), coverURL: topList.coverURL) {
+                                SonicoveHaptics.tap()
+                                openRoute(DiscoverRoute.topList(topList))
+                            }
+                        }
+                    } else if source == .qq {
+                        ForEach(Array(qqTopLists.prefix(10))) { info in
+                            rankRailCard(name: sonicoveChartName(info.name), coverURL: info.coverURL) {
+                                SonicoveHaptics.tap()
+                                openRoute(DiscoverRoute.qqTopList(info))
+                            }
+                        }
+                    } else if source == .kugou {
+                        ForEach(Array(kugouTopLists.prefix(10))) { info in
+                            rankRailCard(name: sonicoveChartName(info.name), coverURL: info.coverURL) {
+                                SonicoveHaptics.tap()
+                                openRoute(DiscoverRoute.kugouTopList(info))
+                            }
+                        }
+                    }
+                    Color.clear.frame(width: 0, height: 1)
+                }
+                .padding(.vertical, 2)
+            }
+            .sonicoveCompatScrollClipDisabled()
+            .padding(.trailing, isNativeClean ? -24 : -16)
+        }
+        .id("rankTopSection")
+    }
+
+    private func rankRailCard(name: String, coverURL: URL?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                CoverImage(url: coverURL, size: 132, cornerRadius: 12)
+                    .frame(width: 132, height: 132)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Text(name)
+                    .font(SonicoveFont.appFont(14, .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                    .lineLimit(1)
+                    .frame(width: 132, alignment: .leading)
+            }
+            .frame(width: 132, alignment: .leading)
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.96))
+    }
+
+    // MARK: - 推荐歌曲（图一列表：序号 + 封面 + 曲名 + 歌手 + 时长）
+
+    private var recommendSongsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("推荐歌曲")
+                    .font(SonicoveFont.appFont(isNativeClean ? 26 : 21, .bold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Spacer(minLength: 8)
+                // 漫游 / 心动模式保留为右上角小入口，不额外占一整行
+                if source == .netease {
+                    GlassIconButton(systemName: "wave.3.right.circle", size: 34) {
+                        SonicoveHaptics.tap()
+                        startPersonalFM()
+                    }
+                    GlassIconButton(systemName: "heart.circle", size: 34) {
+                        SonicoveHaptics.tap()
+                        startHeartbeatMode()
+                    }
+                } else if source == .kugou {
+                    GlassIconButton(systemName: "wave.3.right.circle", size: 34) {
+                        SonicoveHaptics.tap()
+                        startKugouPersonalFM()
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                Text("\(dailySongs.count) 首歌曲")
+                    .font(SonicoveFont.appFont(13, .medium))
+                    .foregroundStyle(Color.sonicoveComment)
+                Spacer(minLength: 8)
+                Button {
+                    SonicoveHaptics.tap()
+                    showRecommendDownload = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.circle")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("批量下载")
+                            .font(SonicoveFont.appFont(13, .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background { Capsule().fill(Color.sonicoveAmber) }
+                }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.96))
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(dailySongs.enumerated()), id: \.element.identityKey) { index, song in
+                    recommendSongRow(index: index, song: song)
+                }
+            }
+            Button {
+                SonicoveHaptics.tap()
+                openRoute(DiscoverRoute.dailySongs(dailySongs))
+            } label: {
+                Text("查看全部 \(dailySongs.count) 首")
+                    .font(SonicoveFont.appFont(13, .semibold))
+                    .foregroundStyle(Color.sonicoveAmber)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background { SonicoveGlass(shape: Capsule()) }
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.98))
+        }
+    }
+
+    private func recommendSongRow(index: Int, song: Song) -> some View {
+        Button {
+            SonicoveHaptics.tap()
+            player.play(songs: dailySongs, startAt: index)
+        } label: {
+            HStack(spacing: 12) {
+                ZStack(alignment: .topLeading) {
+                    CoverImage(url: song.coverURL, song: song, size: 48, cornerRadius: 8)
+                    Text("\(index + 1)")
+                        .font(SonicoveFont.appFont(10, .bold, .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .padding(3)
+                }
+                .frame(width: 48, height: 48)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(song.name)
+                            .font(SonicoveFont.appFont(15, .semibold))
+                            .foregroundStyle(player.currentSong?.identityKey == song.identityKey ? Color.sonicoveAmber : Color.sonicoveLabel)
+                            .lineLimit(1)
+                        if showSongVIPBadge, song.isVIP {
+                            Text("VIP")
+                                .font(SonicoveFont.appFont(9, .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(Color(red: 0.93, green: 0.25, blue: 0.22)))
+                        }
+                    }
+                    Text(song.artists.isEmpty ? song.album : song.artists)
+                        .font(SonicoveFont.appFont(12))
+                        .foregroundStyle(Color.sonicoveComment)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(song.formattedDuration)
+                    .font(SonicoveFont.appFont(11))
+                    .foregroundStyle(Color.sonicoveComment)
+            }
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 排行榜（竖排行列表）

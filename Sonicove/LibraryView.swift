@@ -66,6 +66,10 @@ struct LibraryView: View {
     @State private var showProfile = false
     @State private var showSectionSort = false
     @State private var showSyncedPlaylistSort = false
+    /// 本地歌单：导入 / 新建入口（页面右上角圆钮）
+    @State private var showLocalImport = false
+    @State private var showLocalCreate = false
+    @State private var newLocalName = ""
     /// 音乐库板块顺序（本地音乐库 / 我的歌单 / 最近播放，可自定义）
     @State private var libraryOrder = SectionOrderStore.load(SectionOrderStore.libraryKey, defaults: SectionOrderStore.libraryDefaults)
     @State private var navigationPath: [LibraryRoute] = []
@@ -241,6 +245,23 @@ struct LibraryView: View {
             source = .kugou
             Task { await loadKugouPlaylists(force: true) }
         }
+        .sheet(isPresented: $showLocalImport) {
+            PlaylistImportSheet()
+                .environmentObject(theme)
+                .environmentObject(player)
+        }
+        .alert("新建本地歌单", isPresented: $showLocalCreate) {
+            TextField("歌单名称", text: $newLocalName)
+            Button("创建") {
+                let name = newLocalName.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { return }
+                LocalLibraryStore.shared.createPlaylist(name: name)
+                newLocalName = ""
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("本地歌单保存在设备上，覆盖安装不会丢失，不依赖平台账号")
+        }
         .sheet(isPresented: $showHistory) {
             HistoryView()
                 .environmentObject(player)
@@ -314,33 +335,52 @@ struct LibraryView: View {
     /// 结构与 Moumusic 的 libraryTopBar 一致（他那边是 PlatformHeaderBar + 大标题）。
     private var libraryTopBar: some View {
         VStack(alignment: .leading, spacing: isNativeClean ? 14 : 18) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 libraryPlatformButton
-                Spacer(minLength: 0)
-                SonicoveProfileShortcutButton {
-                    showProfile = true
+                Spacer(minLength: 8)
+                // 参考图右上角的两颗圆钮：导入歌单 / 新建歌单
+                GlassIconButton(systemName: "square.and.arrow.down", size: 40, forceLiquid: isNativeClean) {
+                    SonicoveHaptics.tap()
+                    showLocalImport = true
                 }
-                if !hideSortButton {
-                    GlassIconButton(systemName: "arrow.up.arrow.down", forceLiquid: isNativeClean) {
+                GlassIconButton(systemName: "plus", size: 40, forceLiquid: isNativeClean) {
+                    SonicoveHaptics.tap()
+                    newLocalName = ""
+                    showLocalCreate = true
+                }
+                Menu {
+                    Button {
                         SonicoveHaptics.tap()
                         showSectionSort = true
+                    } label: {
+                        Label("板块排序", systemImage: "arrow.up.arrow.down")
                     }
-                    GlassIconButton(systemName: "list.number", forceLiquid: isNativeClean) {
+                    Button {
                         SonicoveHaptics.tap()
                         showSyncedPlaylistSort = true
+                    } label: {
+                        Label("\(source.rawValue)歌单排序", systemImage: "list.number")
                     }
+                    Button {
+                        SonicoveHaptics.tap()
+                        showProfile = true
+                    } label: {
+                        Label("我的", systemImage: "person.crop.circle")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 42 * 0.38, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .frame(width: 40, height: 40)
+                        .background { SonicoveGlass(shape: Circle()) }
+                        .clipShape(Circle())
                 }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.94))
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("音乐库")
-                    .font(SonicoveFont.appFont(isNativeClean ? 34 : 30, .bold))
-                    .foregroundStyle(Color.sonicoveLabel)
-                Text(librarySubtitle)
-                    .font(SonicoveFont.appFont(12, .medium))
-                    .foregroundStyle(Color.sonicoveComment)
-                    .lineLimit(1)
-            }
+            Text("本地歌单")
+                .font(SonicoveFont.appFont(isNativeClean ? 34 : 30, .bold))
+                .foregroundStyle(Color.sonicoveLabel)
             if isNativeClean {
                 Rectangle()
                     .fill(Color.sonicoveLabel.opacity(0.10))

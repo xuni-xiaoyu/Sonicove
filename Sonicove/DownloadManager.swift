@@ -29,6 +29,18 @@ enum SonicoveDownloadQuality: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 下载面板里的档位写法（跟随主流音乐 App：母带 / Hi-Res / 无损 / 码率）
+    var sheetTitle: String {
+        switch self {
+        case .master: return "超清母带 / Master"
+        case .hires: return "高清 / Hi-Res"
+        case .lossless: return "无损 FLAC"
+        case .exhigh: return "极高 320 kbps"
+        case .higher: return "较高 192 kbps"
+        case .standard: return "标准 128 kbps"
+        }
+    }
+
     /// 官方接口使用的档位
     var audioQuality: SonicoveAudioQuality {
         switch self {
@@ -505,31 +517,48 @@ struct DownloadSheet: View {
         uniqueSongs.filter { selectedKeys.contains($0.identityKey) }
     }
 
+    private var allSelected: Bool {
+        !uniqueSongs.isEmpty && selectedKeys.count == uniqueSongs.count
+    }
+
     var body: some View {
         SonicoveNavigationStack {
             ZStack {
                 GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        headerCard
-                        qualityCard
-                        songListCard
-                        startButton
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            qualityBlock
+                            songBlock
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 4)
+                        .padding(.bottom, 16)
                     }
-                    .padding(16)
+                    .sonicoveScrollIndicatorsHidden()
+                    bottomBar
                 }
-                .sonicoveScrollIndicatorsHidden()
             }
-            .navigationTitle(sonicoveLocalized("下载", "Download"))
+            .navigationTitle(sonicoveLocalized("下载设置", "Download settings"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(sonicoveLocalized("关闭", "Close")) { dismiss() }
-                        .foregroundStyle(Color.sonicoveAmber)
+                    Button {
+                        SonicoveHaptics.tap()
+                        dismiss()
+                    } label: {
+                        Text(sonicoveLocalized("取消", "Cancel"))
+                            .font(SonicoveFont.appFont(15, .semibold))
+                            .foregroundStyle(Color.sonicoveAmber)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background { Capsule().fill(Color.sonicoveComment.opacity(0.18)) }
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
-        .modifier(SonicoveSheetModifier(detents: [.fraction(0.62), .large], dragIndicator: true))
+        .modifier(SonicoveSheetModifier(detents: [.large], dragIndicator: true))
         .onAppear {
             guard !didInitSelection else { return }
             didInitSelection = true
@@ -537,157 +566,185 @@ struct DownloadSheet: View {
         }
     }
 
-    private var headerCard: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 32))
-                .foregroundStyle(Color.sonicoveAmber)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(sonicoveLocalized("下载 \(selectedSongs.count) 首歌曲", "Download \(selectedSongs.count) songs"))
-                    .font(SonicoveFont.appFont(17, .bold))
-                    .foregroundStyle(Color.sonicoveLabel)
-                Text(sonicoveLocalized("按顺序下载并保存到本地「下载」文件夹", "Saved in order to the local Downloads folder"))
+    // MARK: - 下载音质（整块卡片，选中行右侧打勾）
+
+    private var qualityBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(sonicoveLocalized("下载音质", "Download quality"))
+                .font(SonicoveFont.appFont(13, .semibold))
+                .foregroundStyle(Color.sonicoveComment)
+                .padding(.leading, 6)
+            VStack(spacing: 0) {
+                ForEach(Array(SonicoveDownloadQuality.allCases.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 {
+                        Rectangle()
+                            .fill(Color.sonicoveLabel.opacity(0.08))
+                            .frame(height: 1)
+                            .padding(.leading, 16)
+                    }
+                    Button {
+                        SonicoveHaptics.select()
+                        qualityRaw = item.rawValue
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(item.sheetTitle)
+                                .font(SonicoveFont.appFont(15, .semibold))
+                                .foregroundStyle(Color.sonicoveLabel)
+                            Spacer(minLength: 8)
+                            if item == quality {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(Color.sonicoveAmber)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 18)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text(sonicoveLocalized("不支持音质会自动降级，并显示实际下载音质", "Unsupported quality is downgraded automatically"))
                     .font(SonicoveFont.appFont(12))
                     .foregroundStyle(Color.sonicoveComment)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
+                    .padding(.bottom, 18)
             }
-            Spacer(minLength: 0)
+            .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous)) }
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
-        .padding(16)
-        .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
     }
 
-    private var qualityCard: some View {
+    // MARK: - 选择歌曲
+
+    private var songBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(sonicoveLocalized("下载音质", "Quality"))
-                .font(SonicoveFont.appFont(12))
-                .foregroundStyle(Color.sonicoveComment)
-            Picker("下载音质", selection: $qualityRaw) {
-                ForEach(SonicoveDownloadQuality.allCases) { item in
-                    Text(item.title).tag(item.rawValue)
-                }
-            }
-            .pickerStyle(.menu)
-            .tint(Color.sonicoveAmber)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(16)
-        .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
-    }
-
-    private var songListCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(title.isEmpty ? sonicoveLocalized("歌曲", "Songs") : title)
+            HStack(spacing: 8) {
+                Text(sonicoveLocalized("选择歌曲", "Select songs") + "（\(selectedSongs.count)/\(uniqueSongs.count)）")
                     .font(SonicoveFont.appFont(13, .semibold))
-                    .foregroundStyle(Color.sonicoveLabel)
-                Spacer()
+                    .foregroundStyle(Color.sonicoveComment)
+                Spacer(minLength: 8)
                 Button {
                     SonicoveHaptics.select()
-                    if selectedKeys.count == uniqueSongs.count {
+                    if allSelected {
                         selectedKeys.removeAll()
                     } else {
                         selectedKeys = Set(uniqueSongs.map(\.identityKey))
                     }
                 } label: {
-                    Text(selectedKeys.count == uniqueSongs.count
-                         ? sonicoveLocalized("全不选", "Clear")
-                         : sonicoveLocalized("全选", "All"))
-                        .font(SonicoveFont.appFont(12, .semibold))
+                    Text(allSelected ? sonicoveLocalized("全不选", "Clear") : sonicoveLocalized("全选", "All"))
+                        .font(SonicoveFont.appFont(13, .semibold))
                         .foregroundStyle(Color.sonicoveAmber)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 6)
 
-            ForEach(Array(uniqueSongs.prefix(200).enumerated()), id: \.element.identityKey) { index, song in
-                Button {
-                    SonicoveHaptics.tap()
-                    if selectedKeys.contains(song.identityKey) {
-                        selectedKeys.remove(song.identityKey)
-                    } else {
-                        selectedKeys.insert(song.identityKey)
+            VStack(spacing: 0) {
+                ForEach(Array(uniqueSongs.prefix(200).enumerated()), id: \.element.identityKey) { index, song in
+                    if index > 0 {
+                        Rectangle()
+                            .fill(Color.sonicoveLabel.opacity(0.08))
+                            .frame(height: 1)
+                            .padding(.leading, 52)
                     }
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: selectedKeys.contains(song.identityKey) ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 17))
-                            .foregroundStyle(selectedKeys.contains(song.identityKey) ? Color.sonicoveAmber : Color.sonicoveComment.opacity(0.6))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(song.name)
-                                .font(SonicoveFont.appFont(14))
-                                .foregroundStyle(Color.sonicoveLabel)
-                                .lineLimit(1)
-                            Text(song.artists)
-                                .font(SonicoveFont.appFont(11))
-                                .foregroundStyle(Color.sonicoveComment)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Text(song.formattedDuration)
-                            .font(SonicoveFont.appFont(11))
-                            .foregroundStyle(Color.sonicoveComment)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if index != min(uniqueSongs.count, 200) - 1 {
-                    Rectangle()
-                        .fill(Color.sonicoveLabel.opacity(0.06))
-                        .frame(height: 1)
-                        .padding(.leading, 45)
+                    downloadRow(song)
                 }
             }
+            .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous)) }
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
-        .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
     }
 
-    private var startButton: some View {
-        VStack(spacing: 8) {
-            if batch.isRunning {
-                ProgressView(value: Double(batch.finished), total: Double(max(batch.total, 1)))
-                    .tint(Color.sonicoveAmber)
-                Text("\(batch.finished)/\(batch.total) · \(batch.currentName)")
+    private func downloadRow(_ song: Song) -> some View {
+        let isOn = selectedKeys.contains(song.identityKey)
+        return Button {
+            SonicoveHaptics.tap()
+            if isOn {
+                selectedKeys.remove(song.identityKey)
+            } else {
+                selectedKeys.insert(song.identityKey)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22))
+                    .foregroundStyle(isOn ? Color.sonicoveAmber : Color.sonicoveComment.opacity(0.55))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(song.name)
+                        .font(SonicoveFont.appFont(15, .medium))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .lineLimit(1)
+                    Text(song.artists.isEmpty ? song.album : song.artists)
+                        .font(SonicoveFont.appFont(12))
+                        .foregroundStyle(Color.sonicoveComment)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(song.formattedDuration)
                     .font(SonicoveFont.appFont(11))
                     .foregroundStyle(Color.sonicoveComment)
-                    .lineLimit(1)
-                Button(role: .destructive) {
-                    batch.cancel()
-                } label: {
-                    Text(sonicoveLocalized("停止下载", "Stop"))
-                        .font(SonicoveFont.appFont(14, .semibold))
-                        .foregroundStyle(.red)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
-                }
-                .buttonStyle(.plain)
-            } else {
-                Button {
-                    SonicoveHaptics.tap()
-                    let chosen = selectedSongs
-                    guard !chosen.isEmpty else { return }
-                    batch.start(songs: chosen, title: title, quality: quality)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.down.to.line")
-                        Text(sonicoveLocalized("开始批量下载", "Start download"))
-                    }
-                    .font(SonicoveFont.appFont(15, .semibold))
-                    .foregroundStyle(selectedSongs.isEmpty ? Color.sonicoveComment : Color.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(selectedSongs.isEmpty ? Color.sonicoveGlassFill.opacity(0.5) : Color.sonicoveAmber)
-                    }
-                }
-                .buttonStyle(.plain)
-                .disabled(selectedSongs.isEmpty)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 底部固定下载按钮
+
+    private var bottomBar: some View {
+        VStack(spacing: 10) {
+            if batch.isRunning {
+                VStack(spacing: 6) {
+                    ProgressView(value: Double(batch.finished), total: Double(max(batch.total, 1)))
+                        .tint(Color.sonicoveAmber)
+                    HStack(spacing: 8) {
+                        Text("\(batch.finished)/\(batch.total) · \(batch.currentName)")
+                            .font(SonicoveFont.appFont(11))
+                            .foregroundStyle(Color.sonicoveComment)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Button(role: .destructive) {
+                            batch.cancel()
+                        } label: {
+                            Text(sonicoveLocalized("停止下载", "Stop"))
+                                .font(SonicoveFont.appFont(12, .semibold))
+                                .foregroundStyle(.red)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            Button {
+                SonicoveHaptics.tap()
+                let chosen = selectedSongs
+                guard !chosen.isEmpty else { return }
+                batch.start(songs: chosen, title: title, quality: quality)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                    Text(sonicoveLocalized("下载所选歌曲", "Download selected") + "（\(selectedSongs.count)）")
+                        .font(SonicoveFont.appFont(17, .bold))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background {
+                    Capsule().fill(selectedSongs.isEmpty ? Color.sonicoveComment.opacity(0.35) : Color.sonicoveAmber)
+                }
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.97))
+            .disabled(selectedSongs.isEmpty || batch.isRunning)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 14)
+        }
+        .padding(.top, 8)
+        .background(.ultraThinMaterial)
     }
 }
 
