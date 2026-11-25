@@ -517,6 +517,26 @@ final class PlayerManager: NSObject, ObservableObject {
         savePersistedPlaybackState()
     }
 
+    /// 把队列里的某一首直接放到「最终下标」位置（连续拖动时用，目标下标就是最终位置）。
+    @discardableResult
+    func moveQueueItemToFinalIndex(from source: Int, to finalIndex: Int) -> Bool {
+        guard queue.indices.contains(source), queue.count > 1 else { return false }
+        let target = max(0, min(finalIndex, queue.count - 1))
+        guard target != source else { return false }
+        let currentIdentity = queue.indices.contains(currentIndex) ? queue[currentIndex].identityKey : nil
+        var moved = queue
+        let song = moved.remove(at: source)
+        moved.insert(song, at: target)
+        guard moved.map(\.identityKey) != queue.map(\.identityKey) else { return false }
+        queue = moved
+        if let currentIdentity, let newIndex = queue.firstIndex(where: { $0.identityKey == currentIdentity }) {
+            currentIndex = newIndex
+        }
+        buildPlayOrder()
+        savePersistedPlaybackState()
+        return true
+    }
+
     /// 拖动排序播放队列：保持当前歌曲不变，并同步修正当前索引与随机播放顺序。
     func moveQueue(from offsets: IndexSet, to destination: Int) {
         guard !queue.isEmpty else { return }

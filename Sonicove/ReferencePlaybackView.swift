@@ -901,6 +901,12 @@ struct AppleMusicCompactQueueContent: View {
     @State private var isReordering = false
     /// 正在拖动的歌曲标识（用 key 跟踪，交换后依然有效）
     @State private var draggedKey: String?
+    /// 本次拖动起始行与上一次已经落到的行（用于连续换位）
+    @State private var dragStartRow: Int?
+    @State private var dragCurrentRow: Int?
+
+    /// 队列行高（与 AppleMusicCompactQueueRow 的实际高度保持一致）
+    static let rowHeight: CGFloat = 54
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -980,24 +986,26 @@ struct AppleMusicCompactQueueContent: View {
             } else {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 0) {
-                        ForEach(Array(player.upcomingQueue.prefix(100)), id: \.index) { item in
+                        ForEach(Array(player.upcomingQueue.prefix(100).enumerated()), id: \.element.index) { row, item in
                             AppleMusicCompactQueueRow(
                                 index: item.index,
                                 song: item.song,
-                                isReordering: isReordering,
-                                draggedKey: $draggedKey
+                                isReordering: isReordering
                             )
-                            .onDrop(
-                                of: [.text],
-                                delegate: CompactQueueDropDelegate(
-                                    targetIndex: item.index,
-                                    player: player,
-                                    draggedKey: $draggedKey
-                                )
-                            )
+                            .frame(height: Self.rowHeight)
+                            .background {
+                                if draggedKey == item.song.identityKey {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(Color.white.opacity(0.10))
+                                }
+                            }
+                            .zIndex(draggedKey == item.song.identityKey ? 1 : 0)
+                            .simultaneousGesture(reorderGesture(row: row, song: item.song))
                         }
                     }
+                    .padding(.vertical, 2)
                 }
+                .coordinateSpace(name: "queueList")
                 .mask(
                     LinearGradient(
                         colors: [.black, .black, .clear],
@@ -1008,6 +1016,47 @@ struct AppleMusicCompactQueueContent: View {
             }
         }
         .padding(.top, 6)
+    }
+
+    /// 连续拖动：手指每越过一行就把这首歌移到那一行，松手才结束
+    private func reorderGesture(row: Int, song: Song) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .named("queueList"))
+            .onChanged { value in
+                guard isReordering, player.upcomingQueue.count > 1 else { return }
+                if dragStartRow == nil {
+                    dragStartRow = row
+                    dragCurrentRow = row
+                    draggedKey = song.identityKey
+                    SonicoveHaptics.select()
+                }
+                guard let start = dragStartRow else { return }
+                let delta = Int((value.translation.height / Self.rowHeight).rounded())
+                let target = max(0, min(start + delta, player.upcomingQueue.count - 1))
+                guard target != dragCurrentRow else { return }
+                dragCurrentRow = target
+                moveDraggedSong(toRow: target)
+            }
+            .onEnded { _ in
+                dragStartRow = nil
+                dragCurrentRow = nil
+                draggedKey = nil
+            }
+    }
+
+    /// 把正在拖的那首移到「继续播放」的第 row 行位置
+    private func moveDraggedSong(toRow row: Int) {
+        guard let key = draggedKey,
+              let from = player.queue.firstIndex(where: { $0.identityKey == key }) else { return }
+        let upcoming = player.upcomingQueue.map(\.index)
+        let finalIndex: Int
+        if row >= upcoming.count {
+            finalIndex = player.queue.count - 1
+        } else {
+            finalIndex = upcoming[row]
+        }
+        withAnimation(.easeInOut(duration: 0.16)) {
+            player.moveQueueItemToFinalIndex(from: from, to: finalIndex)
+        }
     }
 
     /// 在排序状态下向左滑可以移除歌曲
@@ -1053,9 +1102,8 @@ private struct AppleMusicCompactQueueRow: View {
 
     let index: Int
     let song: Song
-    /// 是否处于排序状态（显示可拖动的三横杠）
+    /// 是否处于排序状态（三横杠可用）
     var isReordering: Bool = false
-    @Binding var draggedKey: String?
 
     var body: some View {
         HStack(spacing: 11) {
@@ -1070,7 +1118,7 @@ private struct AppleMusicCompactQueueRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(song.name)
                             .font(SonicoveFont.appFont(14, .semibold))
-                            .foregroundStyle(.white.opacity(draggedKey == song.identityKey ? 0.55 : 0.9))
+                            .foregroundStyle(.white.opacity(0.9))
                             .lineLimit(1)
                         Text(song.artists)
                             .font(SonicoveFont.appFont(12))
@@ -1088,19 +1136,12 @@ private struct AppleMusicCompactQueueRow: View {
             }
             .buttonStyle(.plain)
 
-            // 三横杠：排序状态下直接拖动它调整顺序
+            // 三横杠：排序状态下按住这里即可上下连续拖动
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(isReordering ? 0.7 : 0.28))
+                .foregroundStyle(.white.opacity(isReordering ? 0.72 : 0.28))
                 .frame(width: 30, height: 44)
                 .contentShape(Rectangle())
-                .onDrag {
-                    guard isReordering else { return NSItemProvider() }
-                    SonicoveHaptics.select()
-                    draggedKey = song.identityKey
-                    return NSItemProvider(object: song.identityKey as NSString)
-                }
-                .opacity(isReordering ? 1 : 0.55)
         }
         .padding(.vertical, 4)
         .contextMenu {
@@ -1524,27 +1565,3 @@ private struct MiniLyricsPreview: View {
 }
 
 
-/// 队列拖动代理：拖动中的行只“让位”，被拖的那一首按插入位置搬运
-private struct CompactQueueDropDelegate: DropDelegate {
-    let targetIndex: Int
-    let player: PlayerManager
-    @Binding var draggedKey: String?
-
-    func dropEntered(info: DropInfo) {
-        guard let key = draggedKey,
-              let from = player.queue.firstIndex(where: { $0.identityKey == key }),
-              from != targetIndex else { return }
-        withAnimation(.easeInOut(duration: 0.18)) {
-            player.moveQueueItem(fromQueueIndex: from, toQueueIndex: targetIndex > from ? targetIndex + 1 : targetIndex)
-        }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        draggedKey = nil
-        return true
-    }
-}
