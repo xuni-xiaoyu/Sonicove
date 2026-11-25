@@ -1801,7 +1801,15 @@ struct SonicovePlatformMenu: View {
 // MARK: - 返回圆钮（沉浸式详情页用）
 
 struct BackCircleButton: View {
+    enum Style {
+        /// 普通页面：跟随主题文字色
+        case normal
+        /// 压在封面 / 模糊背景上：白字 + 半透明底
+        case onCover
+    }
+
     @Environment(\.dismiss) private var dismiss
+    var style: Style = .normal
 
     var body: some View {
         Button {
@@ -1809,10 +1817,16 @@ struct BackCircleButton: View {
             dismiss()
         } label: {
             Image(systemName: "chevron.left")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color.sonicoveLabel)
-                .frame(width: 38, height: 38)
-                .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(style == .onCover ? Color.white : Color.sonicoveLabel)
+                .frame(width: 42, height: 42)
+                .background {
+                    if style == .onCover {
+                        Circle().fill(Color.white.opacity(0.16))
+                    } else {
+                        SonicoveGlass(shape: Circle(), forceLiquid: true)
+                    }
+                }
                 .contentShape(Circle())
         }
         .buttonStyle(GlassPressButtonStyle(scale: 0.94))
@@ -1896,6 +1910,7 @@ struct ImmersiveSongListPage: View {
     var onExtraAction: (() -> Void)? = nil
 
     @State private var searchText = ""
+    @State private var showSearch = false
     @State private var descriptionExpanded = false
     @State private var showDownload = false
 
@@ -1909,107 +1924,87 @@ struct ImmersiveSongListPage: View {
         }
     }
 
-    private var coverHeight: CGFloat {
-        min(max(UIScreen.main.bounds.height * 0.52, 340), 520)
-    }
-
-    /// 封面下沿渐隐到模糊底，用半透明黑过渡，和封面主色自然衔接
-    private var bottomTint: Color {
-        colorScheme == .dark ? Color.black.opacity(0.001) : Color.white.opacity(0.001)
-    }
-
     var body: some View {
         GeometryReader { geo in
+            let coverHeight = geo.size.height * 0.34
+
             ZStack(alignment: .topLeading) {
-                // 图二/三/四：整页是封面模糊铺底，不再让壁纸从内容区透出来
-                Color.sonicoveBackground
-                    .ignoresSafeArea()
+                // 背景：整页封面模糊（压暗），保证白字始终可读
+                Color.black.ignoresSafeArea()
                 CoverBlurBackground(url: coverURL, scheme: colorScheme)
                     .ignoresSafeArea()
+                Color.black.opacity(0.28).ignoresSafeArea()
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
-                        // 封面从屏幕最顶端开始铺满，标题压在封面渐隐上
-                        GeometryReader { proxy in
-                            CoverImage(url: coverURL, size: proxy.size.width, cornerRadius: 0)
-                                .frame(width: proxy.size.width, height: proxy.size.height)
-                                .clipped()
-                                .overlay(alignment: .top) {
-                                    LinearGradient(
-                                        colors: [Color.black.opacity(0.45), .clear],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                    .frame(height: geo.safeAreaInsets.top + 120)
-                                    .allowsHitTesting(false)
-                                }
-                                .overlay(alignment: .bottom) {
-                                    LinearGradient(
-                                        colors: [.clear, bottomTint],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                    .frame(height: 320)
-                                    .allowsHitTesting(false)
-                                }
-                        }
-                        .frame(height: coverHeight)
+                        // 顶部清晰封面：铺满宽度，下沿渐隐进模糊底
+                        CoverImage(url: coverURL, size: geo.size.width, cornerRadius: 0)
+                            .frame(width: geo.size.width, height: coverHeight)
+                            .clipped()
+                            .overlay(alignment: .bottom) {
+                                LinearGradient(
+                                    colors: [.clear, .clear, Color.black.opacity(0.55)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                .frame(height: coverHeight * 0.55)
+                                .allowsHitTesting(false)
+                            }
 
                         VStack(alignment: .leading, spacing: 16) {
-                            VStack(spacing: 5) {
+                            // 标题区
+                            VStack(spacing: 7) {
                                 Text(title)
-                                    .font(SonicoveFont.appFont(23, .semibold))
-                                    .foregroundStyle(Color.sonicoveLabel)
+                                    .font(SonicoveFont.appFont(25, .bold))
+                                    .foregroundStyle(.white)
                                     .multilineTextAlignment(.center)
                                     .lineLimit(3)
                                 if !subtitle.isEmpty {
                                     Text(subtitle)
-                                        .font(SonicoveFont.appFont(14, .medium))
-                                        .foregroundStyle(Color.sonicoveComment)
+                                        .font(SonicoveFont.appFont(14, .semibold))
+                                        .foregroundStyle(.white.opacity(0.78))
                                         .lineLimit(1)
                                 }
                                 if !countText.isEmpty {
                                     Text(countText)
-                                        .font(SonicoveFont.appFont(12))
-                                        .foregroundStyle(Color.sonicoveComment.opacity(0.8))
+                                        .font(SonicoveFont.appFont(13))
+                                        .foregroundStyle(.white.opacity(0.56))
                                 }
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(.top, -34)
+                            .padding(.top, 6)
 
                             actionRow
 
                             if !descriptionText.isEmpty {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(descriptionText)
-                                        .font(SonicoveFont.appFont(13))
-                                        .foregroundStyle(Color.sonicoveLabel.opacity(0.82))
-                                        .lineLimit(descriptionExpanded ? nil : 3)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    HStack {
-                                        Spacer(minLength: 0)
-                                        Button {
-                                            SonicoveHaptics.select()
-                                            withAnimation(.easeInOut(duration: 0.2)) {
-                                                descriptionExpanded.toggle()
-                                            }
-                                        } label: {
-                                            Text(descriptionExpanded ? "收起" : "更多")
-                                                .font(SonicoveFont.appFont(13, .semibold))
-                                                .foregroundStyle(Color.sonicoveLabel)
-                                        }
-                                        .buttonStyle(.plain)
+                                Button {
+                                    SonicoveHaptics.select()
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        descriptionExpanded.toggle()
                                     }
+                                } label: {
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Text(descriptionText)
+                                            .font(SonicoveFont.appFont(13))
+                                            .foregroundStyle(.white.opacity(0.72))
+                                            .lineLimit(descriptionExpanded ? nil : 3)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if !descriptionExpanded {
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(.white.opacity(0.5))
+                                                .padding(.top, 4)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .buttonStyle(.plain)
                             }
 
-                            SongListToolbar(
-                                searchText: $searchText,
-                                prompt: "搜索歌曲",
-                                isBookmarked: isCollected ?? false,
-                                onBookmark: { onToggleCollect?() }
-                            )
+                            if showSearch {
+                                searchField
+                            }
 
                             countAndDownloadRow
 
@@ -2020,7 +2015,7 @@ struct ImmersiveSongListPage: View {
                                     }
                                 }
                             }
-                            .padding(.bottom, 140)
+                            .padding(.bottom, geo.safeAreaInsets.bottom + 150)
                         }
                         .padding(.horizontal, 16)
                     }
@@ -2028,10 +2023,26 @@ struct ImmersiveSongListPage: View {
                 .ignoresSafeArea(edges: .top)
                 .sonicoveScrollIndicatorsHidden()
 
-                // 浮动返回圆钮：盖在封面上，不占行高
-                BackCircleButton()
-                    .padding(.leading, 16)
-                    .padding(.top, geo.safeAreaInsets.top + 4)
+                // 浮在封面上的返回 / 搜索圆钮
+                HStack {
+                    BackCircleButton(style: .onCover)
+                    Spacer(minLength: 0)
+                    Button {
+                        SonicoveHaptics.tap()
+                        withAnimation(.easeInOut(duration: 0.2)) { showSearch.toggle() }
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundStyle(Color.sonicoveAmber)
+                            .frame(width: 42, height: 42)
+                            .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+                    .accessibilityLabel("搜索歌单内歌曲")
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, geo.safeAreaInsets.top + 2)
             }
             .ignoresSafeArea(edges: .top)
         }
@@ -2039,24 +2050,51 @@ struct ImmersiveSongListPage: View {
         .navigationBarBackButtonHidden(true)
     }
 
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.white.opacity(0.6))
+            TextField("搜索歌单内歌曲", text: $searchText)
+                .font(SonicoveFont.appFont(14))
+                .foregroundStyle(.white)
+                .accentColor(Color.sonicoveAmber)
+                .autocorrectionDisabled()
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background { Capsule().fill(Color.white.opacity(0.10)) }
+    }
+
+    // MARK: - 三个圆钮：收藏 / 播放 / 随机（与参考图一致）
+
     private var actionRow: some View {
         HStack(spacing: 14) {
-            // 左：顺序播放（箭头朝右，和参考图一致）
             Button {
                 SonicoveHaptics.tap()
-                guard !filteredSongs.isEmpty else { return }
-                player.play(songs: filteredSongs, startAt: 0)
+                onToggleCollect?()
             } label: {
-                Image(systemName: "arrow.right")
+                Image(systemName: (isCollected ?? false) ? "bookmark.fill" : "bookmark")
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveLabel)
+                    .foregroundStyle((isCollected ?? false) ? Color.sonicoveAmber : .white)
                     .frame(width: 50, height: 50)
-                    .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                    .background { Circle().fill(Color.white.opacity(0.16)) }
                     .contentShape(Circle())
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.94))
-            .disabled(songs.isEmpty)
-            .accessibilityLabel("顺序播放")
+            .opacity(onToggleCollect == nil ? 0 : 1)
+            .disabled(onToggleCollect == nil)
+            .accessibilityLabel((isCollected ?? false) ? "取消收藏" : "收藏")
 
             Button {
                 SonicoveHaptics.tap()
@@ -2069,33 +2107,45 @@ struct ImmersiveSongListPage: View {
                     Text("播放")
                         .font(SonicoveFont.appFont(17, .semibold))
                 }
-                .foregroundStyle(Color.sonicoveBackground)
+                .foregroundStyle(Color.black.opacity(0.86))
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
-                .background(Capsule().fill(Color.sonicoveLabel))
+                .background(Capsule().fill(Color.white))
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.97))
             .disabled(songs.isEmpty)
 
-            // 右：下载（图里是向下箭头）；本地歌单这里换成「添加歌曲」
             Button {
                 SonicoveHaptics.tap()
-                if let onExtraAction {
-                    onExtraAction()
-                } else {
-                    showDownload = true
-                }
+                guard !filteredSongs.isEmpty else { return }
+                player.play(songs: filteredSongs.shuffled(), startAt: 0)
             } label: {
-                Image(systemName: extraActionIcon ?? "arrow.down")
+                Image(systemName: "shuffle")
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Color.sonicoveLabel)
+                    .foregroundStyle(.white)
                     .frame(width: 50, height: 50)
-                    .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                    .background { Circle().fill(Color.white.opacity(0.16)) }
                     .contentShape(Circle())
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.94))
-            .disabled(filteredSongs.isEmpty)
-            .accessibilityLabel(extraActionIcon == nil ? "下载" : "添加歌曲")
+            .disabled(songs.isEmpty)
+            .accessibilityLabel("随机播放")
+
+            if let icon = extraActionIcon {
+                Button {
+                    SonicoveHaptics.tap()
+                    onExtraAction?()
+                } label: {
+                    Image(systemName: icon)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 50, height: 50)
+                        .background { Circle().fill(Color.white.opacity(0.16)) }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+                .accessibilityLabel("添加歌曲")
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -2104,7 +2154,7 @@ struct ImmersiveSongListPage: View {
         HStack(spacing: 8) {
             Text("\(filteredSongs.count) 首歌曲")
                 .font(SonicoveFont.appFont(13, .semibold))
-                .foregroundStyle(Color.sonicoveComment)
+                .foregroundStyle(.white.opacity(0.62))
             Spacer(minLength: 8)
             Button {
                 SonicoveHaptics.tap()
@@ -2112,18 +2162,19 @@ struct ImmersiveSongListPage: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                     Text("批量下载")
                         .font(SonicoveFont.appFont(13, .semibold))
                 }
                 .foregroundStyle(Color.sonicoveAmber)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(Capsule().fill(Color.sonicoveAmber.opacity(0.16)))
+                .background(Capsule().fill(Color.sonicoveAmber.opacity(0.18)))
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.96))
             .disabled(filteredSongs.isEmpty)
         }
+        .padding(.top, 2)
         .sheet(isPresented: $showDownload) {
             DownloadSheet(songs: filteredSongs, title: title)
         }
