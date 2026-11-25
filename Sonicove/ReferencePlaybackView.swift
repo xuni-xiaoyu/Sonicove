@@ -1551,12 +1551,12 @@ private struct MiniLyricsPreview: View {
 
 
 
-// MARK: - 滚动裁剪兼容（iOS 16 以下不加，避免遮挡圆角）
+// MARK: - 滚动裁剪兼容（iOS 17 起才开放 scrollClipDisabled，低版本保持原样）
 
 private extension View {
     @ViewBuilder
     func scrollClipDisabledCompat() -> some View {
-        if #available(iOS 16.0, *) {
+        if #available(iOS 17.0, *) {
             self.scrollClipDisabled()
         } else {
             self
