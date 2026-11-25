@@ -486,6 +486,7 @@ struct LocalPlaylistDetailSheet: View {
     @State private var selectedSongKeys: Set<String> = []
     @State private var showAddSelectedDestination = false
     @State private var exportFile: ShareFileItem?
+    @State private var showDownloadSheet = false
 
     private var playlist: LocalPlaylist? {
         store.playlists.first { $0.id == playlistID }
@@ -501,6 +502,82 @@ struct LocalPlaylistDetailSheet: View {
                 || song.artists.lowercased().contains(keyword)
                 || song.album.lowercased().contains(keyword)
         }
+    }
+
+    /// 本地歌单头部：与在线歌单一致（歌名 + 来源 + 首数，居中）
+    @ViewBuilder
+    private func localPlaylistHeader(_ playlist: LocalPlaylist) -> some View {
+        VStack(spacing: 5) {
+            Text(playlist.name)
+                .font(SonicoveFont.appFont(22, .semibold))
+                .foregroundStyle(Color.sonicoveLabel)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+            Text("本地歌单")
+                .font(SonicoveFont.appFont(14, .medium))
+                .foregroundStyle(Color.sonicoveComment)
+            Text(sonicoveLocalSongCountText(playlist.songs.count))
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment.opacity(0.8))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+    }
+
+    /// 三个圆钮：随机 / 播放 / 添加（与在线歌单一致）
+    @ViewBuilder
+    private func localActionRow(_ playlist: LocalPlaylist) -> some View {
+        HStack(spacing: 14) {
+            Button {
+                SonicoveHaptics.tap()
+                let songs = visibleSongs.map(\.element)
+                guard !songs.isEmpty else { return }
+                player.play(songs: songs.shuffled(), startAt: 0)
+            } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                    .frame(width: 50, height: 50)
+                    .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+            .disabled(playlist.songs.isEmpty)
+
+            Button {
+                SonicoveHaptics.tap()
+                let songs = visibleSongs.map(\.element)
+                guard !songs.isEmpty else { return }
+                player.play(songs: songs, startAt: 0)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 16, weight: .bold))
+                    Text("播放")
+                        .font(SonicoveFont.appFont(17, .semibold))
+                }
+                .foregroundStyle(Color.sonicoveBackground)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(Capsule().fill(Color.sonicoveLabel))
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.97))
+            .disabled(playlist.songs.isEmpty)
+
+            Button {
+                SonicoveHaptics.tap()
+                showSearchAdd = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                    .frame(width: 50, height: 50)
+                    .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+            .accessibilityLabel("添加歌曲")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
     }
 
     /// 歌单头部：封面 + 歌名 + 首数与平台 + 「全部播放」白色胶囊（参考视频布局）
@@ -549,23 +626,43 @@ struct LocalPlaylistDetailSheet: View {
                 if let playlist {
                     List {
                         Section {
-                            playlistHeader(playlist)
+                            localPlaylistHeader(playlist)
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
-                            PlaylistActionRow(
-                                count: visibleSongs.count,
-                                songs: playlistSongsForDownload,
-                                onPlay: {
-                                    let songs = visibleSongs.map(\.element)
-                                    guard !songs.isEmpty else { return }
-                                    player.play(songs: songs, startAt: 0)
-                                },
-                                onShuffle: {
-                                    let songs = visibleSongs.map(\.element)
-                                    guard !songs.isEmpty else { return }
-                                    player.play(songs: songs.shuffled(), startAt: 0)
-                                }
+                            localActionRow(playlist)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                            SongListToolbar(
+                                searchText: $playlistSearchText,
+                                prompt: "搜索歌单内歌曲",
+                                isBookmarked: false,
+                                onBookmark: {}
                             )
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            HStack(spacing: 8) {
+                                Text("\(visibleSongs.count) 首歌曲")
+                                    .font(SonicoveFont.appFont(13, .semibold))
+                                    .foregroundStyle(Color.sonicoveComment)
+                                Spacer(minLength: 8)
+                                Button {
+                                    SonicoveHaptics.tap()
+                                    showDownloadSheet = true
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "arrow.down.circle.fill")
+                                            .font(.system(size: 14, weight: .semibold))
+                                        Text("批量下载")
+                                            .font(SonicoveFont.appFont(13, .semibold))
+                                    }
+                                    .foregroundStyle(Color.sonicoveAmber)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(Color.sonicoveAmber.opacity(0.16)))
+                                }
+                                .buttonStyle(GlassPressButtonStyle(scale: 0.96))
+                                .disabled(playlistSongsForDownload.isEmpty)
+                            }
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                         }
@@ -686,6 +783,9 @@ struct LocalPlaylistDetailSheet: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showDownloadSheet) {
+            DownloadSheet(songs: playlistSongsForDownload, title: playlist?.name ?? "本地歌单")
         }
         .sheet(isPresented: $showSearchAdd) {
             LocalSearchAddSheet(playlistID: playlistID)

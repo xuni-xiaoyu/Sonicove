@@ -74,7 +74,7 @@ struct PlaylistSquareView: View {
                 VStack(spacing: 0) {
                     headerTitle
                         .padding(.horizontal, 20)
-                        .padding(.top, 8)
+                        .padding(.top, 54)
                         .padding(.bottom, 10)
                         .background(alignment: .top) {
                             // 顶部柔化过渡：向下滚动时标题与内容不再直接压叠，
@@ -150,14 +150,8 @@ struct PlaylistSquareView: View {
                     clearSearch()
                 }
             }
+            .navigationBarHidden(true)
         }
-        .modifier(
-            SonicoveSystemSearchModifier(
-                text: $searchText,
-                prompt: sonicoveLocalized("搜索歌单", "Search playlists"),
-                onSubmit: { _ in submitSearch() }
-            )
-        )
         .confirmationDialog("精选平台", isPresented: $showPlaylistPlatformMenu, titleVisibility: .visible) {
             ForEach(providers) { provider in
                 Button {

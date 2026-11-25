@@ -1797,3 +1797,77 @@ struct SonicovePlatformMenu: View {
         }
     }
 }
+
+// MARK: - 返回圆钮（沉浸式详情页用）
+
+struct BackCircleButton: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Button {
+            SonicoveHaptics.tap()
+            dismiss()
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.sonicoveLabel)
+                .frame(width: 38, height: 38)
+                .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+        .accessibilityLabel("返回")
+    }
+}
+
+// MARK: - 歌曲列表工具条（搜索框 + 收藏星标，参考视频成品）
+
+struct SongListToolbar: View {
+    @Binding var searchText: String
+    var prompt: String
+    var isBookmarked: Bool
+    var onBookmark: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.sonicoveComment)
+                TextField(LocalizedStringKey(prompt), text: $searchText)
+                    .font(SonicoveFont.appFont(14))
+                    .autocorrectionDisabled()
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.sonicoveComment)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                SonicoveHaptics.tap()
+                onBookmark()
+            } label: {
+                Image(systemName: isBookmarked ? "star.fill" : "star")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(isBookmarked ? Color.sonicoveAmber : Color.sonicoveComment)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isBookmarked ? "取消收藏" : "收藏")
+        }
+        .padding(.vertical, 4)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.sonicoveLabel.opacity(0.10))
+                .frame(height: 0.8)
+        }
+    }
+}
