@@ -657,43 +657,6 @@ struct LocalPlaylistDetailSheet: View {
         }
     }
 
-    /// 歌单头部：封面 + 歌名 + 首数与平台 + 「全部播放」白色胶囊（参考视频布局）
-    @ViewBuilder
-    private func playlistHeader(_ playlist: LocalPlaylist) -> some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.sonicoveAmber.opacity(0.85), Color.sonicoveAmber.opacity(0.4)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 96, height: 96)
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(playlist.name)
-                        .font(SonicoveFont.appFont(20, .bold))
-                        .foregroundStyle(Color.sonicoveLabel)
-                        .lineLimit(2)
-                    Text("本地歌单")
-                        .font(SonicoveFont.appFont(12, .medium))
-                        .foregroundStyle(Color.sonicoveComment)
-                    Text(sonicoveLocalSongCountText(playlist.songs.count))
-                        .font(SonicoveFont.appFont(12))
-                        .foregroundStyle(Color.sonicoveComment)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.top, 4)
-    }
 
 
     private var hasOtherPlaylist: Bool {
