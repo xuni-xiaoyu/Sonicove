@@ -159,31 +159,22 @@ struct LibraryView: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: isNativeClean ? 30 : 24) {
-                libraryTopBar
-                    // 板块按用户自定义顺序渲染（可拖拽排序）
-                    ForEach(libraryOrder, id: \.self) { key in
-                        switch key {
-                        case "本地音乐库":
-                            LocalMusicSection()
-                        case "我的歌单":
-                            switch source {
-                            case .netease: playlistsSection
-                            case .qq: qqSection
-                            case .kugou: kugouSection
-                            }
-                        case "最近播放":
-                            historySection
-                        default:
-                            EmptyView()
-                        }
-                    }
+                    // 歌单页只保留本地歌单：平台歌单已移除，最近播放折叠到「我的」页
+                    LocalMusicSection()
                 }
                 .padding(.horizontal, isNativeClean ? 24 : 16)
-                .padding(.top, isNativeClean ? 20 : 8)
+                .padding(.top, isNativeClean ? 14 : 6)
                 .padding(.bottom, 190)
                 .sonicoveAdaptiveContentWidth()
             }
             .sonicoveScrollIndicatorsHidden()
+            .navigationTitle("本地歌单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    libraryToolbarButtons
+                }
+            }
             .refreshable {
                 await refreshCurrentSource(force: true)
             }
@@ -388,6 +379,38 @@ struct LibraryView: View {
             }
         }
         .padding(.top, 4)
+    }
+
+    /// 导航栏右上角的两颗圆钮：导入歌单 / 新建歌单（参考视频，合并在一颗胶囊里）
+    private var libraryToolbarButtons: some View {
+        HStack(spacing: 0) {
+            Button {
+                SonicoveHaptics.tap()
+                showLocalImport = true
+            } label: {
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 52, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("导入歌单")
+            Button {
+                SonicoveHaptics.tap()
+                newLocalName = ""
+                showLocalCreate = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 19, weight: .semibold))
+                    .frame(width: 52, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("新建本地歌单")
+        }
+        .foregroundStyle(Color.sonicoveAmber)
+        .background { SonicoveGlass(shape: Capsule(), forceLiquid: true) }
+        .clipShape(Capsule())
     }
 
     /// 平台切换按钮：与主页一致的圆形品牌图标（同用户头像尺寸）。

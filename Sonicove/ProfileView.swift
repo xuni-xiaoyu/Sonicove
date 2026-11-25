@@ -217,6 +217,7 @@ struct ProfileView: View {
                     }
                     customAvatarCard
                     accountEntryCard
+                    recentPlayedCard
                     downloadManagementCard
                     appearanceCard
                     profileVersionFooter
@@ -518,6 +519,46 @@ struct ProfileView: View {
     }
 
     /// 头像 / 宫格点到「账号」时：让账号面板轻微高亮，避免看不出入口在哪
+    /// 最近播放入口：原来挂在歌单页的「最近播放」折叠到这里，位于下载管理上方
+    private var recentPlayedCard: some View {
+        Button {
+            SonicoveHaptics.tap()
+            showHistory = true
+        } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(Color(red: 0.36, green: 0.55, blue: 0.95))
+                        .frame(width: 34, height: 34)
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                Text(sonicoveLocalized("最近播放", "Recently played"))
+                    .font(SonicoveFont.appFont(16, .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Spacer(minLength: 8)
+                if !player.history.isEmpty {
+                    Text("\(player.history.count)")
+                        .font(SonicoveFont.appFont(13, .medium))
+                        .foregroundStyle(Color.sonicoveComment)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveComment.opacity(0.6))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 15)
+            .background {
+                SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.98))
+        .sonicoveCardShadow(radius: 8, y: 3)
+    }
+
     /// 下载管理入口：蓝色圆形下载图标 + 右侧箭头
     private var downloadManagementCard: some View {
         Button {
