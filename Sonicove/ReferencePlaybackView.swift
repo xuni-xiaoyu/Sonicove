@@ -965,7 +965,8 @@ struct AppleMusicCompactQueueContent: View {
                             AppleMusicCompactQueueRow(
                                 index: item.index,
                                 song: item.song,
-                                isReordering: draggedKey == item.song.identityKey
+                                isReordering: draggedKey == item.song.identityKey,
+                                dragGesture: reorderGesture(row: row, song: item.song)
                             )
                             .frame(height: Self.rowHeight)
                             .background {
@@ -977,7 +978,6 @@ struct AppleMusicCompactQueueContent: View {
                             // 拖动中的那行跟随手指偏移，其余行随空位流动
                             .offset(y: draggedKey == item.song.identityKey ? dragLift : 0)
                             .zIndex(draggedKey == item.song.identityKey ? 1 : 0)
-                            .simultaneousGesture(reorderGesture(row: row, song: item.song))
                         }
                     }
                     .padding(.vertical, 2)
@@ -998,7 +998,8 @@ struct AppleMusicCompactQueueContent: View {
     }
 
     /// 连续拖动：手指每越过一行就把这首歌移到那一行，松手才结束
-    private func reorderGesture(row: Int, song: Song) -> some Gesture {
+    private func reorderGesture(row: Int, song: Song) -> AnyGesture<Void> {
+        AnyGesture(
         DragGesture(minimumDistance: 8, coordinateSpace: .named("queueList"))
             .onChanged { value in
                 guard player.upcomingQueue.count > 1 else { return }
@@ -1025,6 +1026,8 @@ struct AppleMusicCompactQueueContent: View {
                 dragCurrentRow = nil
                 draggedKey = nil
             }
+            .map { _ in () }
+        )
     }
 
     /// 把正在拖的那首移到「继续播放」的第 row 行位置
@@ -1088,6 +1091,8 @@ private struct AppleMusicCompactQueueRow: View {
     let song: Song
     /// 正在被拖动（高亮三横杠）
     var isReordering: Bool = false
+    /// 拖动排序手势：只挂在右侧三横杠上，避免整行滑动被吃掉
+    var dragGesture: AnyGesture<Void>? = nil
 
     var body: some View {
         HStack(spacing: 11) {
@@ -1120,12 +1125,13 @@ private struct AppleMusicCompactQueueRow: View {
             }
             .buttonStyle(.plain)
 
-            // 三横杠只是提示：整行都可以按住直接拖，不需要先点「排序」
+            // 三横杠：按住这里上下拖动即可换位（不需要先进排序模式）
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(isReordering ? 0.85 : 0.32))
-                .frame(width: 30, height: 44)
-                .allowsHitTesting(false)
+                .foregroundStyle(.white.opacity(isReordering ? 0.92 : 0.42))
+                .frame(width: 34, height: 44)
+                .contentShape(Rectangle())
+                .modifier(OptionalDragGesture(gesture: dragGesture))
         }
         .padding(.vertical, 4)
         .contextMenu {
@@ -1560,6 +1566,21 @@ private extension View {
             self.scrollClipDisabled()
         } else {
             self
+        }
+    }
+}
+
+
+/// 可选手势修饰符：没有传入拖动回调时保持原样
+private struct OptionalDragGesture: ViewModifier {
+    let gesture: AnyGesture<Void>?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let gesture {
+            content.gesture(gesture)
+        } else {
+            content
         }
     }
 }

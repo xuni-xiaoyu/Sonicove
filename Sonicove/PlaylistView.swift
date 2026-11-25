@@ -23,6 +23,7 @@ struct PlaylistView: View {
     @State private var loading = true
     /// 简介是否展开（默认 3 行，点开看全文）
     @State private var descriptionExpanded = false
+    @State private var showDownload = false
 
     init(playlist: Playlist) {
         self.playlist = playlist
@@ -70,7 +71,23 @@ struct PlaylistView: View {
                     }
                 } else {
                     List {
-                        header
+                        // 参考视频：大封面标题区 → 全部播放 / 随机 → 说明 → 搜索 → 曲目数 + 批量下载
+                        playlistHero
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets())
+                        playAndShuffleRow
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        if !trimmedDescription.isEmpty {
+                            descriptionBlock
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                        }
+                        searchRow
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        countAndDownloadRow
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                         Section {
@@ -88,135 +105,205 @@ struct PlaylistView: View {
                 }
             }
             }
-            .navigationTitle(playlist.name)
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: isNativeClean ? 18 : 14) {
-                CoverImage(url: playlist.coverURL, size: 96, cornerRadius: 18)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(playlist.name)
-                        .font(SonicoveFont.appFont(18, .bold))
-                        .foregroundStyle(Color.sonicoveLabel)
-                        .lineLimit(2)
-                    if !playlist.creatorName.isEmpty {
-                        HStack(spacing: 6) {
-                            CoverImage(url: playlist.creatorAvatarURL, size: 22, cornerRadius: 11)
-                            Text(playlist.creatorName)
-                                .font(SonicoveFont.appFont(12))
-                                .foregroundStyle(Color.sonicoveComment)
-                        }
-                    }
-                    Text(sonicoveSongCountText(tracks.count))
-                        .font(SonicoveFont.appFont(12))
-                        .foregroundStyle(Color.sonicoveComment)
-                    if playlist.playCount > 0 {
-                        Text("播放 \(formatPlaylistPlayCount(playlist.playCount))")
-                            .font(SonicoveFont.appFont(12))
-                            .foregroundStyle(Color.sonicoveComment)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            if !playlist.playlistDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(playlist.playlistDescription)
-                        .font(SonicoveFont.appFont(12))
-                        .foregroundStyle(Color.sonicoveComment)
-                        .lineLimit(descriptionExpanded ? nil : 3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if playlist.playlistDescription.count > 60 {
-                        Button {
-                            SonicoveHaptics.select()
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                descriptionExpanded.toggle()
-                            }
-                        } label: {
-                            Text(descriptionExpanded
-                                 ? sonicoveLocalized("收起", "Collapse")
-                                 : sonicoveLocalized("展开简介", "Show more"))
-                                .font(SonicoveFont.appFont(12, .semibold))
-                                .foregroundStyle(Color.sonicoveAmber)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            HStack(spacing: 10) {
-                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                    player.play(songs: displayedTracks, startAt: 0)
-                }
-                GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                    if !displayedTracks.isEmpty {
-                        player.play(songs: displayedTracks, startAt: Int.random(in: 0..<displayedTracks.count))
-                    }
-                }
-                SonicoveDownloadButton(songs: playlistSongsForDownload)
-            }
-            if tracks.count > 1 {
-                HStack {
-                    Text(sonicoveSongCountText(displayedTracks.count))
-                        .font(SonicoveFont.appFont(12))
-                        .foregroundStyle(Color.sonicoveComment)
-                    Spacer()
-                }
-            }
-            HStack(spacing: 10) {
-                if #available(iOS 26, *) {
-                    NativeSearchBar(
-                        text: $searchText,
-                        placeholder: sonicoveLocalized("搜索歌单内歌曲", "Search songs in playlist"),
-                        onSubmit: { _ in }
-                    )
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                } else {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.sonicoveComment)
-                        TextField(sonicoveLocalized("搜索歌单内歌曲", "Search songs in playlist"), text: $searchText)
-                            .font(SonicoveFont.appFont(14))
-                            .autocorrectionDisabled()
-                        if !searchText.isEmpty {
-                            Button {
-                                searchText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(Color.sonicoveComment)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background { SonicoveSurface(shape: RoundedRectangle(cornerRadius: 14, style: .continuous)) }
-                }
+    private var trimmedDescription: String {
+        playlist.playlistDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
-                if !hideSortButton {
-                    Menu {
-                        Picker("排序", selection: $sortMode) {
-                            ForEach(PlaylistSortMode.allCases) { mode in
-                                Text(LocalizedStringKey(mode.rawValue)).tag(mode)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color.sonicoveAmber)
-                            .frame(width: 38, height: 38)
-                            .background { SonicoveSurface(shape: Circle()) }
+    // MARK: - 头部：封面 + 歌单名 + 平台 + 首数 / 播放量
+
+    private var playlistHero: some View {
+        VStack(spacing: 14) {
+            CoverImage(url: playlist.coverURL, size: 168, cornerRadius: 16)
+                .shadow(color: .black.opacity(0.28), radius: 18, y: 10)
+            VStack(spacing: 6) {
+                Text(playlist.name)
+                    .font(SonicoveFont.appFont(24, .bold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                Text(platformName)
+                    .font(SonicoveFont.appFont(13, .semibold))
+                    .foregroundStyle(Color.sonicoveLabel.opacity(0.72))
+                HStack(spacing: 6) {
+                    Text(sonicoveSongCountText(displayedTracks.count))
+                    if playlist.playCount > 0 {
+                        Text("·")
+                        Text(formatPlaylistPlayCount(playlist.playCount) + " 次播放")
                     }
-                    .buttonStyle(GlassPressButtonStyle())
                 }
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
             }
         }
-        .padding(14)
-        .background { SonicoveSurface(shape: RoundedRectangle(cornerRadius: 24, style: .continuous)) }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 18)
+        .padding(.bottom, 4)
+    }
+
+    private var platformName: String {
+        switch playlist.source {
+        case .netease: return "网易云音乐"
+        case .qq: return "QQ音乐"
+        case .kugou: return "酷狗音乐"
+        case .kuwo: return "酷我音乐"
+        case .migu: return "咪咕音乐"
+        }
+    }
+
+    // MARK: - 全部播放 + 随机播放
+
+    private var playAndShuffleRow: some View {
+        HStack(spacing: 12) {
+            Button {
+                SonicoveHaptics.tap()
+                guard !displayedTracks.isEmpty else { return }
+                player.play(songs: displayedTracks, startAt: 0)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 15, weight: .bold))
+                    Text(sonicoveLocalized("全部播放", "Play all"))
+                        .font(SonicoveFont.appFont(16, .bold))
+                }
+                .foregroundStyle(Color.sonicoveBackground)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background { Capsule().fill(Color.sonicoveLabel) }
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.97))
+            .disabled(displayedTracks.isEmpty)
+
+            Button {
+                SonicoveHaptics.tap()
+                guard !displayedTracks.isEmpty else { return }
+                player.play(songs: displayedTracks, startAt: Int.random(in: 0..<displayedTracks.count))
+            } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                    .frame(width: 50, height: 50)
+                    .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+            .disabled(displayedTracks.isEmpty)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    // MARK: - 简介
+
+    private var descriptionBlock: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(trimmedDescription)
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
+                .lineLimit(descriptionExpanded ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+            if trimmedDescription.count > 40 {
+                Button {
+                    SonicoveHaptics.select()
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        descriptionExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 2) {
+                        Text(descriptionExpanded
+                             ? sonicoveLocalized("收起", "Collapse")
+                             : sonicoveLocalized("展开", "More"))
+                        Image(systemName: descriptionExpanded ? "chevron.up" : "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .font(SonicoveFont.appFont(12, .semibold))
+                    .foregroundStyle(Color.sonicoveComment.opacity(0.85))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+    }
+
+    // MARK: - 搜索 + 排序
+
+    private var searchRow: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveComment)
+                TextField(sonicoveLocalized("搜索歌单内歌曲", "Search songs in playlist"), text: $searchText)
+                    .font(SonicoveFont.appFont(14))
+                    .autocorrectionDisabled()
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.sonicoveComment)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 42)
+            .background { Capsule().fill(Color.sonicoveLabel.opacity(0.06)) }
+
+            if !hideSortButton {
+                Menu {
+                    Picker("排序", selection: $sortMode) {
+                        ForEach(PlaylistSortMode.allCases) { mode in
+                            Text(LocalizedStringKey(mode.rawValue)).tag(mode)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
+                        .frame(width: 42, height: 42)
+                        .background { SonicoveGlass(shape: Circle()) }
+                }
+                .buttonStyle(GlassPressButtonStyle())
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    // MARK: - 曲目数 + 批量下载
+
+    private var countAndDownloadRow: some View {
+        HStack(spacing: 8) {
+            Text("\(displayedTracks.count) 首歌曲")
+                .font(SonicoveFont.appFont(13, .semibold))
+                .foregroundStyle(Color.sonicoveComment)
+            Spacer(minLength: 8)
+            Button {
+                SonicoveHaptics.tap()
+                showDownload = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("批量下载")
+                        .font(SonicoveFont.appFont(13, .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background { Capsule().fill(Color.sonicoveAmber) }
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.96))
+            .disabled(displayedTracks.isEmpty)
+        }
+        .padding(.horizontal, 8)
+        .sheet(isPresented: $showDownload) {
+            DownloadSheet(songs: playlistSongsForDownload, title: playlist.name)
+        }
     }
 
     private func formatPlaylistPlayCount(_ count: Int) -> String {

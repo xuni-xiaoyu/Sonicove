@@ -157,24 +157,19 @@ struct ProfileView: View {
         .padding(.top, 8)
     }
 
-    /// 标题右侧的深浅色切换：太阳 = 浅色，月亮 = 深色（当前生效的那个高亮）
+    /// 标题右侧的深浅色切换：一个圆钮，太阳 / 月亮随当前模式切换，
+    /// 点一下在浅色与深色之间来回切。
     private var appearanceToggleButton: some View {
-        HStack(spacing: 8) {
-            GlassIconButton(systemName: "sun.max.fill", active: themeMode == .light, forceLiquid: true) {
-                SonicoveHaptics.select()
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    themeModeRaw = SonicoveThemeMode.light.rawValue
-                }
+        GlassIconButton(
+            systemName: themeMode == .dark ? "moon.stars.fill" : "sun.max.fill",
+            forceLiquid: true
+        ) {
+            SonicoveHaptics.select()
+            withAnimation(.easeInOut(duration: 0.2)) {
+                themeModeRaw = (themeMode == .dark ? SonicoveThemeMode.light : SonicoveThemeMode.dark).rawValue
             }
-            .accessibilityLabel(sonicoveLocalized("浅色", "Light"))
-            GlassIconButton(systemName: "moon.stars.fill", active: themeMode == .dark, forceLiquid: true) {
-                SonicoveHaptics.select()
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    themeModeRaw = SonicoveThemeMode.dark.rawValue
-                }
-            }
-            .accessibilityLabel(sonicoveLocalized("深色", "Dark"))
         }
+        .accessibilityLabel(sonicoveLocalized("切换深浅色", "Toggle light or dark"))
     }
 
     private var appleHeader: some View {
