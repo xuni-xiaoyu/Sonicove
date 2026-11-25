@@ -9,8 +9,8 @@ enum SectionOrderStore {
 
     /// 音乐库板块默认顺序：本地歌单在最前（与参考图一致）
     static let libraryDefaults = ["本地音乐库", "我的歌单", "最近播放"]
-    /// 主页板块默认顺序
-    static let homeDefaults = ["每日推荐", "排行榜", "新碟上架", "歌手"]
+    /// 主页板块默认顺序：官方排行榜在最上，其后是推荐歌曲（每日推荐）
+    static let homeDefaults = ["排行榜", "每日推荐", "新碟上架", "歌手"]
     /// 我的界面板块默认顺序
     static let profileDefaults = ["账号", "关于"]
 
@@ -20,6 +20,9 @@ enum SectionOrderStore {
         var order = storedOrder ?? defaults
         if key == libraryKey, order == ["我的歌单", "最近播放", "本地音乐库"] {
             order = libraryDefaults
+        }
+        if key == homeKey, order == ["每日推荐", "排行榜", "新碟上架", "歌手"] {
+            order = homeDefaults
         }
         if key == profileKey {
             let removed = ["我的功能", "使用说明"]

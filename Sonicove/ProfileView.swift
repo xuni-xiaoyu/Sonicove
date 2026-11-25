@@ -157,22 +157,23 @@ struct ProfileView: View {
         .padding(.top, 8)
     }
 
-    /// 标题右侧的深浅色切换：跟随系统 → 浅色 → 深色 循环
+    /// 标题右侧的深浅色切换：太阳 = 浅色，月亮 = 深色（当前生效的那个高亮）
     private var appearanceToggleButton: some View {
-        GlassIconButton(systemName: themeMode.icon, forceLiquid: true) {
-            SonicoveHaptics.select()
-            withAnimation(.easeInOut(duration: 0.2)) {
-                themeModeRaw = nextAppearanceMode.rawValue
+        HStack(spacing: 8) {
+            GlassIconButton(systemName: "sun.max.fill", active: themeMode == .light, forceLiquid: true) {
+                SonicoveHaptics.select()
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    themeModeRaw = SonicoveThemeMode.light.rawValue
+                }
             }
-        }
-        .accessibilityLabel(sonicoveLocalized("切换外观", "Toggle appearance"))
-    }
-
-    private var nextAppearanceMode: SonicoveThemeMode {
-        switch themeMode {
-        case .system: return .light
-        case .light: return .dark
-        case .dark: return .system
+            .accessibilityLabel(sonicoveLocalized("浅色", "Light"))
+            GlassIconButton(systemName: "moon.stars.fill", active: themeMode == .dark, forceLiquid: true) {
+                SonicoveHaptics.select()
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    themeModeRaw = SonicoveThemeMode.dark.rawValue
+                }
+            }
+            .accessibilityLabel(sonicoveLocalized("深色", "Dark"))
         }
     }
 

@@ -75,6 +75,19 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.24",
+            version: "1.7.24",
+            title: "板块顺序与深浅色快捷钮",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "主页板块顺序调整：「官方排行榜」放到最上面，其后才是「推荐歌曲」",
+                "「我的」页右上角改为两颗圆钮：太阳 = 浅色，月亮 = 深色，当前生效的那个高亮"
+            ],
+            fixes: []
+        ),
+        VersionLog(
             id: "1.7.23",
             version: "1.7.23",
             title: "主页改版、下载设置与本地歌单",
