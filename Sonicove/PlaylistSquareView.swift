@@ -28,6 +28,7 @@ struct PlaylistSquareView: View {
     @State private var loadRequestID = UUID()
     /// 已经完成过首屏加载：返回本页时不再重新请求，避免页面跳动
     @State private var didCompleteInitialLoad = false
+    @State private var isRefreshingAll = false
     @State private var neteaseHasMore = false
     @State private var neteaseOffset = 0
     @State private var isLoadingMore = false
@@ -602,6 +603,14 @@ struct PlaylistSquareView: View {
         }
     }
 
+    /// 任务取消类错误（下拉刷新、切页很常见）不算加载失败
+    static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return true }
+        return nsError.localizedDescription == "已取消" || nsError.localizedDescription.lowercased() == "cancelled"
+    }
+
     private var emptyText: String {
         switch source {
         case .netease: return sonicoveLocalized("推荐歌单暂时没有内容", "No NetEase playlists available")
@@ -695,6 +704,10 @@ struct PlaylistSquareView: View {
             }
         } catch {
             guard isCurrent(requestedID, source: requestedSource, categoryID: category.id) else { return }
+            if Self.isCancellation(error) {
+                isLoading = false
+                return
+            }
             errorMessage = error.localizedDescription
             SonicoveLogger.shared.log(
                 "歌单广场加载失败：平台=\(requestedSource.rawValue) 分类=\(category.name) error=\(error.localizedDescription)",
@@ -770,15 +783,16 @@ struct PlaylistSquareView: View {
     /// 从顶部下拉刷新：歌单与热门歌曲一起重拉，刷新期间保留旧内容不闪空白
     @MainActor
     private func refreshAll() async {
+        guard !isRefreshingAll else { return }
+        isRefreshingAll = true
         SonicoveHaptics.tap()
-        // 下拉刷新 = 拉取新内容：先清空再做一次真实请求
-        playlists = []
-        hotSongs = []
+        // 下拉刷新：保留当前列表直到新数据回来，避免出现空白或「已取消」
         resetNeteasePaging()
         expanded = false
-        loadRequestID = UUID()
-        await load(force: true)
-        await loadHotSongs()
+        async let lists: Void = load(force: true)
+        async let hot: Void = loadHotSongs()
+        _ = await (lists, hot)
+        isRefreshingAll = false
     }
 
     @MainActor

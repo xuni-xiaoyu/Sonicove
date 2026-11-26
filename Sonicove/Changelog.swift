@@ -75,6 +75,22 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.42",
+            version: "1.7.42",
+            title: "刷新稳定性与导入修复",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "导入歌单新增一键「粘贴」按钮，直接读取剪贴板内容"
+            ],
+            fixes: [
+                "修复推荐 / 发现下拉刷新后显示「已取消」、需要重试的问题",
+                "修复下拉刷新时内容清空、骨架屏闪动导致的卡顿",
+                "修复导入歌单点了开始导入没有反应"
+            ]
+        ),
+        VersionLog(
             id: "1.7.41",
             version: "1.7.41",
             title: "导入歌单输入框修复",

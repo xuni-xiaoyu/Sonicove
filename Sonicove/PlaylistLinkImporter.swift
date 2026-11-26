@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 // MARK: - 歌单导入
@@ -284,10 +285,30 @@ struct PlaylistImportSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         // 粘贴歌单
-                        Text(sonicoveLocalized("粘贴歌单", "Paste playlist"))
-                            .font(SonicoveFont.appFont(14, .semibold))
-                            .foregroundStyle(Color.sonicoveComment)
-                            .padding(.leading, 4)
+                        HStack(spacing: 8) {
+                            Text(sonicoveLocalized("粘贴歌单", "Paste playlist"))
+                                .font(SonicoveFont.appFont(14, .semibold))
+                                .foregroundStyle(Color.sonicoveComment)
+                            Spacer(minLength: 8)
+                            Button {
+                                SonicoveHaptics.tap()
+                                if let text = UIPasteboard.general.string, !text.isEmpty {
+                                    input = text
+                                    errorText = nil
+                                } else {
+                                    errorText = sonicoveLocalized("剪贴板里没有可粘贴的内容", "Clipboard is empty")
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "doc.on.clipboard")
+                                    Text(sonicoveLocalized("粘贴", "Paste"))
+                                }
+                                .font(SonicoveFont.appFont(13, .semibold))
+                                .foregroundStyle(Color.sonicoveAmber)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.leading, 4)
 
                         TextEditor(text: $input)
                             .font(SonicoveFont.appFont(14))
@@ -450,13 +471,18 @@ struct PlaylistImportSheet: View {
     private func runImport() async {
         guard !working else { return }
         SonicoveHaptics.tap()
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            errorText = sonicoveLocalized("请先粘贴歌单链接或导入文件", "Paste a playlist link or import a file first")
+            return
+        }
         working = true
         errorText = nil
         progressText = sonicoveLocalized("准备中…", "Preparing…")
         defer { working = false }
 
         do {
-            let summary = try await PlaylistLinkImporter.shared.importPlaylist(text: input) { text in
+            let summary = try await PlaylistLinkImporter.shared.importPlaylist(text: trimmed) { text in
                 progressText = text
             }
             ToastCenter.shared.show(sonicoveLocalized(

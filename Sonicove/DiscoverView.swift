@@ -2016,7 +2016,7 @@ struct DiscoverView: View {
             if cache.isFresh(cached, source: requestedSource), !SonicoveNetworkStatus.shared.isReachable { return }
             // 缓存过期：先用缓存展示，后台静默刷新
         } else {
-            loading = true
+            loading = !hasAnyData
             errorMessage = nil
         }
 
@@ -2034,6 +2034,12 @@ struct DiscoverView: View {
         } catch {
             guard !Task.isCancelled, activeLoadToken == loadToken, requestedSource == source else { return }
             loading = false
+            // 下拉刷新导致的取消不算失败
+            let nsError = error as NSError
+            if error is CancellationError
+                || (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) {
+                return
+            }
             if !hasAnyData {
                 errorMessage = error.localizedDescription
             }
