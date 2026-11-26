@@ -367,10 +367,12 @@ struct DiscoverView: View {
                         showSectionSort = true
                     }
                 }
-                if !homeHeaderHideRefresh {
-                    GlassIconButton(systemName: "arrow.clockwise") {
-                        SonicoveHaptics.tap()
-                        Task { await load(force: true) }
+                // 刷新入口始终显示：下拉手势之外，给一个一定可用的按钮
+                GlassIconButton(systemName: "arrow.clockwise") {
+                    SonicoveHaptics.tap()
+                    Task {
+                        await load(force: true)
+                        ToastCenter.shared.show(sonicoveLocalized("已刷新", "Refreshed"))
                     }
                 }
             }

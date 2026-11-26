@@ -104,6 +104,21 @@ struct PlaylistSquareView: View {
                     ScrollView {
                         SonicoveScrollOffsetReader()
                         LazyVStack(alignment: .leading, spacing: 18) {
+                            Button {
+                                Task { await refreshAll() }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "arrow.down")
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text(sonicoveLocalized("下拉刷新 · 点这里也可以", "Pull down to refresh · or tap here"))
+                                        .font(SonicoveFont.appFont(11))
+                                }
+                                .foregroundStyle(Color.sonicoveComment.opacity(0.8))
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 2)
+                            }
+                            .buttonStyle(.plain)
+
                             // 图二：只保留「推荐 / 最热 / 最新 / 华语…」分类胶囊
                             if categories.count > 1 {
                                 categoryChips
@@ -233,9 +248,24 @@ struct PlaylistSquareView: View {
             .buttonStyle(GlassPressButtonStyle(scale: 0.92))
             .accessibilityLabel("切换平台")
 
-            Text(sonicoveLocalized("精选", "Curated"))
-                .font(SonicoveFont.appFont(34, .bold))
-                .foregroundStyle(Color.sonicoveLabel)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(sonicoveLocalized("精选", "Curated"))
+                    .font(SonicoveFont.appFont(34, .bold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Spacer(minLength: 8)
+                Button {
+                    Task { await refreshAll() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .frame(width: 36, height: 36)
+                        .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+                .accessibilityLabel("刷新")
+                .offset(y: -2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -805,6 +835,7 @@ struct PlaylistSquareView: View {
         refreshRound += 1
         await load(force: true)
         await loadHotSongs(force: true)
+        ToastCenter.shared.show(sonicoveLocalized("已刷新", "Refreshed"))
     }
 
     @MainActor

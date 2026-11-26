@@ -75,6 +75,22 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.46",
+            version: "1.7.46",
+            title: "刷新入口兜底",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "发现页标题右侧新增刷新圆钮，列表顶部也有「下拉刷新 · 点这里也可以」入口",
+                "推荐页刷新圆钮改为始终显示",
+                "刷新完成会提示「已刷新」"
+            ],
+            fixes: [
+                "下拉手势在某些页面上不触发时，仍可用按钮刷新"
+            ]
+        ),
+        VersionLog(
             id: "1.7.45",
             version: "1.7.45",
             title: "自绘下拉刷新",
