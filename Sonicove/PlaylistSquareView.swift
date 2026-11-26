@@ -26,6 +26,8 @@ struct PlaylistSquareView: View {
     @State private var errorMessage: String?
     @State private var expanded = false
     @State private var loadRequestID = UUID()
+    /// 已经完成过首屏加载：返回本页时不再重新请求，避免页面跳动
+    @State private var didCompleteInitialLoad = false
     @State private var neteaseHasMore = false
     @State private var neteaseOffset = 0
     @State private var isLoadingMore = false
@@ -142,15 +144,16 @@ struct PlaylistSquareView: View {
                     }
                 }
             }
-            .task(id: "\(source.rawValue)-\(selectedCategory)") {
-                await load(force: false)
-            }
-            .task(id: "hot-\(source.rawValue)") {
-                hotSongs = []
-                await loadHotSongs()
-            }
             .task(id: source.rawValue) {
+                // 返回本页时不重复请求：只有首次进入或切换平台才走完整加载
+                guard !didCompleteInitialLoad else { return }
                 await loadCategories()
+                await load(force: false)
+                await loadHotSongs()
+                didCompleteInitialLoad = true
+            }
+            .onChange(of: selectedCategory) { _ in
+                Task { await load(force: false) }
             }
             .onReceive(platformPrefs.changes) { _ in
                 if !providers.contains(source) {
@@ -243,6 +246,7 @@ struct PlaylistSquareView: View {
         expanded = false
         resetNeteasePaging()
         loadRequestID = UUID()
+        didCompleteInitialLoad = false
         clearSearch()
     }
 
@@ -583,11 +587,18 @@ struct PlaylistSquareView: View {
                 .padding(.vertical, 18)
                 .tint(Color.sonicoveAmber)
         } else if neteaseHasMore {
-            Color.clear
-                .frame(height: 2)
-                .onAppear {
-                    Task { await loadMoreNetease() }
-                }
+            Button {
+                SonicoveHaptics.tap()
+                Task { await loadMoreNetease() }
+            } label: {
+                Text(sonicoveLocalized("加载更多", "Load more"))
+                    .font(SonicoveFont.appFont(13, .semibold))
+                    .foregroundStyle(Color.sonicoveAmber)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -760,8 +771,14 @@ struct PlaylistSquareView: View {
     @MainActor
     private func refreshAll() async {
         SonicoveHaptics.tap()
-        await loadHotSongs()
+        // 下拉刷新 = 拉取新内容：先清空再做一次真实请求
+        playlists = []
+        hotSongs = []
+        resetNeteasePaging()
+        expanded = false
+        loadRequestID = UUID()
         await load(force: true)
+        await loadHotSongs()
     }
 
     @MainActor

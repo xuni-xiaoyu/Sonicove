@@ -75,6 +75,22 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.40",
+            version: "1.7.40",
+            title: "下拉刷新与发现页稳定性",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "推荐页支持从顶部下拉刷新",
+                "发现页下拉刷新改为清空后重新拉取新内容"
+            ],
+            fixes: [
+                "修复发现页网易云反复刷新、内容跳动：去掉自动分页加载，返回页面不再重复请求",
+                "修复分类加载触发二次请求"
+            ]
+        ),
+        VersionLog(
             id: "1.7.39",
             version: "1.7.39",
             title: "导入歌单页重做与发现页下拉刷新",

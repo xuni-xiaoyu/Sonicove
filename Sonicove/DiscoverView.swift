@@ -201,6 +201,11 @@ struct DiscoverView: View {
                 }
             }
             .sonicoveScrollIndicatorsHidden()
+            .refreshable {
+                // 推荐页下拉刷新：重新拉取当前平台主页内容
+                SonicoveHaptics.tap()
+                await load(force: true)
+            }
             .overlay(alignment: .topLeading) {
                 if showHomePlatformMenu {
                     ZStack(alignment: .topLeading) {
