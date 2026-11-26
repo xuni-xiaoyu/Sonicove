@@ -90,6 +90,8 @@ struct DiscoverView: View {
 
     @State private var qqTopLists: [QQTopInfo] = []
     @State private var kugouTopLists: [KugouTopInfo] = []
+    /// 酷我 / 咪咕：用平台内「XX榜」歌单充当排行榜入口
+    @State private var chartPlaylists: [Playlist] = []
     /// 排行榜展开状态：收起显示前 3，展开显示前 10
     @State private var ranksExpanded = false
     /// 歌单广场展开状态：收起显示前 6，展开显示全部
@@ -219,6 +221,9 @@ struct DiscoverView: View {
                         .padding(.top, 54)
                     }
                 }
+            }
+            .task(id: "charts-\(source.rawValue)") {
+                await loadChartPlaylistsIfNeeded()
             }
             .task(id: "\(source.rawValue)-\(homeRenderingPaused)-\(homeReloadToken)") {
                 guard !homeRenderingPaused else { return }
@@ -748,6 +753,25 @@ struct DiscoverView: View {
         .padding(7)
     }
 
+    /// 酷我 / 咪咕：加载「热歌榜 / 飙升榜 / 新歌榜 / 华语榜」歌单作为排行榜
+    @MainActor
+    private func loadChartPlaylistsIfNeeded() async {
+        guard source == .kuwo || source == .migu else {
+            if !chartPlaylists.isEmpty { chartPlaylists = [] }
+            return
+        }
+        let target = source
+        let lists = await AdditionalCatalogSearchAPI.chartPlaylists(
+            source: target == .kuwo ? .kuwo : .migu
+        )
+        guard source == target else { return }
+        chartPlaylists = lists
+        SonicoveLogger.shared.log(
+            "附加平台榜单加载：平台=\(target.rawValue) 数量=\(lists.count)",
+            level: lists.isEmpty ? .warn : .info
+        )
+    }
+
     /// 网易云排行榜：全部榜单保留，热歌榜置顶
     private var neteaseTopLists: [TopList] {
         let preferredIDs = [19_723_756, 3_779_629, 2_884_035, 3_778_678, 60_198]
@@ -783,7 +807,7 @@ struct DiscoverView: View {
         case .netease: return !topLists.isEmpty
         case .qq: return !qqTopLists.isEmpty
         case .kugou: return !kugouTopLists.isEmpty
-        case .kuwo, .migu: return false
+        case .kuwo, .migu: return !chartPlaylists.isEmpty
         }
     }
 
@@ -814,6 +838,13 @@ struct DiscoverView: View {
                             rankRailCard(name: sonicoveChartName(info.name), coverURL: info.coverURL) {
                                 SonicoveHaptics.tap()
                                 openRoute(DiscoverRoute.kugouTopList(info))
+                            }
+                        }
+                    } else {
+                        ForEach(chartPlaylists) { playlist in
+                            rankRailCard(name: playlist.name, coverURL: playlist.coverURL) {
+                                SonicoveHaptics.tap()
+                                openRoute(DiscoverRoute.playlist(playlist))
                             }
                         }
                     }
@@ -2510,8 +2541,12 @@ struct DailySongsSheet: View {
                 } else {
                     refreshed = try await KugouMusicAPI.shared.searchSongs(keyword: "热门歌曲", limit: 30)
                 }
-            case .kuwo, .migu:
-                refreshed = []
+            case .kuwo:
+                refreshed = try await AdditionalCatalogSearchAPI.searchKuwo(
+                    keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)
+            case .migu:
+                refreshed = try await AdditionalCatalogSearchAPI.searchMigu(
+                    keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)
             }
             guard !refreshed.isEmpty else { throw SonicoveDailyRecommendError.empty }
             displayedSongs = refreshed

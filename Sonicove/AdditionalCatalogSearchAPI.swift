@@ -214,6 +214,33 @@ enum AdditionalCatalogSearchAPI {
         }
     }
 
+    /// 酷我 / 咪咕没有稳定的官方榜单接口：用平台内「XX榜」歌单作为榜单入口，
+    /// 打开后仍走 playlistSongs 拉取真实曲目。
+    static func chartPlaylists(source: SongSource) async -> [Playlist] {
+        guard source == .kuwo || source == .migu else { return [] }
+        let keywords = ["热歌榜", "飙升榜", "新歌榜", "华语榜"]
+        var result: [Playlist] = []
+        var seen = Set<Int>()
+        for keyword in keywords {
+            let lists: [Playlist]
+            switch source {
+            case .kuwo:
+                lists = (try? await searchKuwoPlaylists(keyword: keyword, limit: 8)) ?? []
+            case .migu:
+                lists = (try? await searchMiguPlaylists(keyword: keyword, limit: 8)) ?? []
+            default:
+                return result
+            }
+            if let best = lists.first(where: {
+                $0.name.contains("榜") && $0.trackCount > 5 && !seen.contains($0.id)
+            }) {
+                seen.insert(best.id)
+                result.append(best)
+            }
+        }
+        return result
+    }
+
     static func playlistSongs(source: SongSource, id: Int) async throws -> [Song] {
         switch source {
         case .kuwo:

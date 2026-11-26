@@ -11,6 +11,10 @@ struct PlaylistSquareView: View {
     @AppStorage("sonicove.playlistSquareSource") private var playlistSourceRaw = SearchProvider.netease.rawValue
     @AppStorage("sonicove.uiStyle") private var uiStyleRaw = SonicoveUIStyle.liquid.rawValue
     @State private var playlists: [Playlist] = []
+    /// 当前平台的热门歌曲（图一底部的歌曲列表）
+    @State private var hotSongs: [Song] = []
+    @State private var hotSongsLoading = false
+    @State private var showHotDownload = false
     @State private var selectedCategory = PlaylistSquareCategory.all.id
     @State private var categories: [PlaylistSquareCategory] = [.all]
     @State private var searchText = ""
@@ -117,12 +121,16 @@ struct PlaylistSquareView: View {
                                 Text(sonicoveLocalized("官方推荐歌单", "Official playlists"))
                                     .font(SonicoveFont.appFont(22, .bold))
                                     .foregroundStyle(Color.sonicoveLabel)
-                                playlistGrid
+                                playlistRail
                                 if source == .netease {
                                     neteaseLoadMoreFooter
-                                } else if playlists.count > 18 {
+                                } else if playlists.count > 8 {
                                     expandButton
                                 }
+                            }
+
+                            if !hotSongs.isEmpty {
+                                hotSongsSection
                             }
 
                             Color.clear.frame(height: 100)
@@ -135,6 +143,10 @@ struct PlaylistSquareView: View {
             }
             .task(id: "\(source.rawValue)-\(selectedCategory)") {
                 await load(force: false)
+            }
+            .task(id: "hot-\(source.rawValue)") {
+                hotSongs = []
+                await loadHotSongs()
             }
             .task(id: source.rawValue) {
                 await loadCategories()
@@ -152,15 +164,33 @@ struct PlaylistSquareView: View {
             }
             .navigationBarHidden(true)
         }
-        .confirmationDialog("精选平台", isPresented: $showPlaylistPlatformMenu, titleVisibility: .visible) {
-            ForEach(providers) { provider in
-                Button {
-                    selectSource(provider)
-                } label: {
-                    Label(
-                        LocalizedStringKey(provider.rawValue),
-                        systemImage: provider == source ? "checkmark" : provider.icon
+        .overlay(alignment: .topLeading) {
+            if showPlaylistPlatformMenu {
+                ZStack(alignment: .topLeading) {
+                    Color.black.opacity(0.001)
+                        .ignoresSafeArea()
+                        .onTapGesture {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                showPlaylistPlatformMenu = false
+                            }
+                        }
+                    SonicovePlatformMenu(
+                        providers: providers,
+                        current: source,
+                        onSelect: { provider in
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                showPlaylistPlatformMenu = false
+                            }
+                            selectSource(provider)
+                        },
+                        onDismiss: {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                showPlaylistPlatformMenu = false
+                            }
+                        }
                     )
+                    .padding(.leading, 16)
+                    .padding(.top, 58)
                 }
             }
         }
@@ -244,6 +274,100 @@ struct PlaylistSquareView: View {
                     }
                     .buttonStyle(GlassPressButtonStyle(scale: 0.95))
                 }
+            }
+        }
+    }
+
+    /// 图一：官方推荐歌单用横向滑动的卡片
+    private var playlistRail: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 14) {
+                ForEach(visiblePlaylists) { playlist in
+                    NavigationLink(destination: PlaylistView(playlist: playlist)) {
+                        railPlaylistCard(playlist)
+                    }
+                    .buttonStyle(GlassPressButtonStyle(scale: 0.97))
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .sonicoveCompatScrollClipDisabled()
+        .padding(.trailing, -20)
+    }
+
+    private func railPlaylistCard(_ playlist: Playlist) -> some View {
+        let width = min(UIScreen.main.bounds.width * 0.44, 180)
+        return VStack(alignment: .leading, spacing: 8) {
+            CoverImage(url: playlist.coverURL, size: width, cornerRadius: 12)
+                .frame(width: width, height: width)
+                .overlay(alignment: .topTrailing) {
+                    if playlist.playCount > 0 {
+                        HStack(spacing: 3) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text(formatPlaylistPlayCount(playlist.playCount))
+                                .font(SonicoveFont.appFont(11, .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.black.opacity(0.42)))
+                        .padding(7)
+                    }
+                }
+            Text(playlist.name)
+                .font(SonicoveFont.appFont(14, .semibold))
+                .foregroundStyle(Color.sonicoveLabel)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(width: width, alignment: .leading)
+            Text(playlist.creatorName.isEmpty ? sourceDisplayName(playlist.source) : playlist.creatorName)
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
+                .lineLimit(1)
+                .frame(width: width, alignment: .leading)
+        }
+        .frame(width: width, alignment: .leading)
+    }
+
+    /// 图一底部：平台热门歌曲 + 批量下载
+    private var hotSongsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(source.rawValue) 热门歌曲")
+                .font(SonicoveFont.appFont(22, .bold))
+                .foregroundStyle(Color.sonicoveLabel)
+                .padding(.top, 6)
+            HStack(spacing: 8) {
+                Text("\(hotSongs.count) 首歌曲")
+                    .font(SonicoveFont.appFont(13, .medium))
+                    .foregroundStyle(Color.sonicoveComment)
+                Spacer(minLength: 8)
+                Button {
+                    SonicoveHaptics.tap()
+                    showHotDownload = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("批量下载")
+                            .font(SonicoveFont.appFont(13, .semibold))
+                    }
+                    .foregroundStyle(Color.sonicoveAmber)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(Color.sonicoveAmber.opacity(0.14)))
+                }
+                .buttonStyle(GlassPressButtonStyle(scale: 0.96))
+            }
+            LazyVStack(spacing: 0) {
+                ForEach(Array(hotSongs.enumerated()), id: \.element.identityKey) { index, song in
+                    SongCell(song: song, glassRow: false) {
+                        player.play(songs: hotSongs, startAt: index)
+                    }
+                }
+            }
+            .sheet(isPresented: $showHotDownload) {
+                DownloadSheet(songs: hotSongs, title: "\(source.rawValue) 热门歌曲")
             }
         }
     }
@@ -628,6 +752,34 @@ struct PlaylistSquareView: View {
         neteaseOffset = 0
         neteaseHasMore = false
         isLoadingMore = false
+    }
+
+    /// 加载当前平台的热门歌曲（发现页底部歌曲列表）
+    @MainActor
+    private func loadHotSongs() async {
+        guard !hotSongsLoading else { return }
+        hotSongsLoading = true
+        let requested = source
+        var loaded: [Song] = []
+        switch requested {
+        case .netease:
+            loaded = (try? await NetEaseAPI.shared.search(keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
+        case .qq:
+            loaded = (try? await QQMusicAPI.shared.recommendSongs(limit: 30)) ?? []
+        case .kugou:
+            loaded = (try? await KugouMusicAPI.shared.searchSongs(keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
+        case .kuwo:
+            loaded = (try? await AdditionalCatalogSearchAPI.searchKuwo(keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
+        case .migu:
+            loaded = (try? await AdditionalCatalogSearchAPI.searchMigu(keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
+        }
+        guard requested == source else {
+            hotSongsLoading = false
+            return
+        }
+        hotSongs = loaded
+        hotSongsLoading = false
+        SonicoveLogger.shared.log("发现页热门歌曲：平台=\(requested.rawValue) 数量=\(loaded.count)", level: loaded.isEmpty ? .warn : .info)
     }
 
     @MainActor
