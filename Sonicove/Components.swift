@@ -1926,7 +1926,8 @@ struct ImmersiveSongListPage: View {
 
     var body: some View {
         GeometryReader { geo in
-            let coverHeight = geo.size.height * 0.34
+            // Apple Music 风格：封面按宽度铺满顶部（近方形），高度受屏高约束
+            let coverHeight = min(geo.size.width, geo.size.height * 0.52)
 
             ZStack(alignment: .topLeading) {
                 // 背景：整页封面模糊（压暗），保证白字始终可读
@@ -1947,7 +1948,7 @@ struct ImmersiveSongListPage: View {
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
-                                .frame(height: coverHeight * 0.55)
+                                .frame(height: coverHeight * 0.42)
                                 .allowsHitTesting(false)
                             }
 
@@ -1972,7 +1973,7 @@ struct ImmersiveSongListPage: View {
                                 }
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(.top, 6)
+                            .padding(.top, 14)
 
                             actionRow
 
