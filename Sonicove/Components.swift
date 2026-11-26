@@ -2216,3 +2216,89 @@ struct ImmersiveSongListPage: View {
         }
     }
 }
+
+// MARK: - 下拉刷新（自绘：滚动偏移检测，iOS 15 也稳定）
+
+struct SonicoveScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+/// 放在 ScrollView 内容最顶部：把滚动偏移通过 preference 传出去
+struct SonicoveScrollOffsetReader: View {
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear
+                .preference(
+                    key: SonicoveScrollOffsetKey.self,
+                    value: proxy.frame(in: .named(SonicovePullToRefresh.spaceName)).minY
+                )
+        }
+        .frame(height: 0)
+    }
+}
+
+struct SonicovePullToRefresh: ViewModifier {
+    static let spaceName = "sonicovePullRefreshSpace"
+
+    var threshold: CGFloat = 70
+    let action: () async -> Void
+
+    @State private var armed = false
+    @State private var running = false
+    @State private var progress: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .coordinateSpace(name: Self.spaceName)
+            .onPreferenceChange(SonicoveScrollOffsetKey.self) { value in
+                guard !running else { return }
+                progress = max(0, min(1, value / threshold))
+                if value > threshold, !armed {
+                    armed = true
+                    SonicoveHaptics.select()
+                }
+                if value < 12, armed {
+                    armed = false
+                    running = true
+                    Task {
+                        await action()
+                        withAnimation(.easeOut(duration: 0.2)) { progress = 0 }
+                        running = false
+                    }
+                }
+            }
+            .overlay(alignment: .top) {
+                if running || progress > 0.05 {
+                    ZStack {
+                        Circle()
+                            .fill(Color.sonicoveLabel.opacity(0.08))
+                            .frame(width: 30, height: 30)
+                        if running {
+                            ProgressView()
+                                .scaleEffect(0.7)
+                                .tint(Color.sonicoveAmber)
+                        } else {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Color.sonicoveComment)
+                                .rotationEffect(.degrees(progress >= 1 ? 180 : 0))
+                        }
+                    }
+                    .padding(.top, 6)
+                    .frame(maxWidth: .infinity)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+    }
+}
+
+extension View {
+    /// 自绘下拉刷新：内容顶部放一个 `SonicoveScrollOffsetReader()`
+    func sonicovePullToRefresh(threshold: CGFloat = 70, action: @escaping () async -> Void) -> some View {
+        modifier(SonicovePullToRefresh(threshold: threshold, action: action))
+    }
+}

@@ -102,6 +102,7 @@ struct PlaylistSquareView: View {
                         }
 
                     ScrollView {
+                        SonicoveScrollOffsetReader()
                         LazyVStack(alignment: .leading, spacing: 18) {
                             // 图二：只保留「推荐 / 最热 / 最新 / 华语…」分类胶囊
                             if categories.count > 1 {
@@ -142,7 +143,7 @@ struct PlaylistSquareView: View {
                         .padding(.top, 2)
                     }
                     .sonicoveScrollIndicatorsHidden()
-                    .refreshable {
+                    .sonicovePullToRefresh {
                         await refreshAll()
                     }
                 }

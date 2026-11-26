@@ -156,6 +156,7 @@ struct DiscoverView: View {
                 .hidden()
             }
             ScrollView {
+                SonicoveScrollOffsetReader()
                 if !homeRenderingPaused {
                     ScrollViewReader { proxy in
                     VStack(alignment: .leading, spacing: isNativeClean ? 34 : 26) {
@@ -201,9 +202,8 @@ struct DiscoverView: View {
                 }
             }
             .sonicoveScrollIndicatorsHidden()
-            .refreshable {
+            .sonicovePullToRefresh {
                 // 推荐页下拉刷新：重新拉取当前平台主页内容
-                SonicoveHaptics.tap()
                 await load(force: true)
             }
             .overlay(alignment: .topLeading) {

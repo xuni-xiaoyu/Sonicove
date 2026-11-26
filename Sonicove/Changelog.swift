@@ -75,6 +75,20 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.45",
+            version: "1.7.45",
+            title: "自绘下拉刷新",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "推荐页 / 发现页改用自绘下拉刷新：下拉时出现圆形指示器，拉过阈值松手即刷新"
+            ],
+            fixes: [
+                "修复系统下拉刷新在自定义容器里不触发、下拉没有反应"
+            ]
+        ),
+        VersionLog(
             id: "1.7.44",
             version: "1.7.44",
             title: "刷新真实拉新与导入歌单信息",
