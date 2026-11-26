@@ -60,5 +60,6 @@ struct QQLoginSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .modifier(SonicoveSheetModifier(detents: [.large], dragIndicator: false))
     }
 }

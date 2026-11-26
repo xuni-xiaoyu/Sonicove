@@ -137,6 +137,9 @@ struct PlaylistSquareView: View {
                         .padding(.top, 2)
                     }
                     .sonicoveScrollIndicatorsHidden()
+                    .refreshable {
+                        await refreshAll()
+                    }
                 }
             }
             .task(id: "\(source.rawValue)-\(selectedCategory)") {
@@ -753,6 +756,14 @@ struct PlaylistSquareView: View {
     }
 
     /// 加载当前平台的热门歌曲（发现页底部歌曲列表）
+    /// 从顶部下拉刷新：歌单与热门歌曲一起重拉，刷新期间保留旧内容不闪空白
+    @MainActor
+    private func refreshAll() async {
+        SonicoveHaptics.tap()
+        await loadHotSongs()
+        await load(force: true)
+    }
+
     @MainActor
     private func loadHotSongs() async {
         guard !hotSongsLoading else { return }

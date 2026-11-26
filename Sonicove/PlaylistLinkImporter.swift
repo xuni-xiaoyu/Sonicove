@@ -280,44 +280,91 @@ struct PlaylistImportSheet: View {
     var body: some View {
         SonicoveNavigationStack {
             ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
+                Color.sonicoveBackground.ignoresSafeArea()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        GlassCard {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(sonicoveLocalized("粘贴或导入歌单", "Paste or import a playlist"))
-                                    .font(SonicoveFont.appFont(17, .bold))
-                                    .foregroundStyle(Color.sonicoveLabel)
-                                Text(sonicoveLocalized(
-                                    "粘贴网易云歌单链接，或粘贴其他平台导出的歌单 JSON，也可以每行写一首「歌名 - 歌手」。歌单只保存到本机，不会修改原音乐软件。",
-                                    "Paste a NetEase playlist link, a playlist JSON, or one song per line as \"name - artist\". Playlists are saved on this device only."
-                                ))
-                                .font(SonicoveFont.appFont(12))
-                                .foregroundStyle(Color.sonicoveComment)
-                                .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 16) {
+                        // 粘贴歌单
+                        Text(sonicoveLocalized("粘贴歌单", "Paste playlist"))
+                            .font(SonicoveFont.appFont(14, .semibold))
+                            .foregroundStyle(Color.sonicoveComment)
+                            .padding(.leading, 4)
 
-                                ZStack(alignment: .topLeading) {
-                                    if input.isEmpty {
-                                        Text(sonicoveLocalized("请输入歌单链接或歌单 JSON 文件内容", "Paste a playlist link or playlist JSON"))
-                                            .font(SonicoveFont.appFont(13))
-                                            .foregroundStyle(Color.sonicoveComment)
-                                            .padding(.top, 8)
-                                            .padding(.leading, 5)
-                                            .allowsHitTesting(false)
-                                    }
-                                    TextEditor(text: $input)
-                                        .font(SonicoveFont.appFont(13))
-                                        .frame(minHeight: 150)
-                                        .sonicoveScrollContentBackgroundHidden()
-                                        .autocapitalization(.none)
-                                        .disableAutocorrection(true)
-                                }
-                                .padding(6)
-                                .background {
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .fill(Color.sonicoveGlassFill.opacity(0.35))
-                                }
+                        ZStack(alignment: .topLeading) {
+                            if input.isEmpty {
+                                Text(sonicoveLocalized(
+                                    "粘贴网易云歌单链接，也可粘贴其他平台导出的歌单 JSON。歌单只保存到本机，不会修改原音乐软件。",
+                                    "Paste a NetEase playlist link or a playlist JSON. Playlists are saved on this device only."
+                                ))
+                                .font(SonicoveFont.appFont(14))
+                                .foregroundStyle(Color.sonicoveComment.opacity(0.85))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 14)
+                                .allowsHitTesting(false)
                             }
+                            TextEditor(text: $input)
+                                .font(SonicoveFont.appFont(14))
+                                .foregroundStyle(Color.sonicoveLabel)
+                                .scrollContentBackground(.hidden)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 6)
+                                .frame(minHeight: 210)
+                                .autocapitalization(.none)
+                                .disableAutocorrection(true)
+                        }
+                        .background {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(Color.sonicoveLabel.opacity(0.06))
+                        }
+
+                        // 选择文件 + 开始导入
+                        VStack(spacing: 0) {
+                            Button {
+                                SonicoveHaptics.tap()
+                                showFileImporter = true
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "doc.badge.plus")
+                                        .font(.system(size: 17, weight: .semibold))
+                                    Text(sonicoveLocalized("选择 JSON / 文本文件", "Choose JSON / text file"))
+                                        .font(SonicoveFont.appFont(15, .semibold))
+                                    Spacer(minLength: 0)
+                                }
+                                .foregroundStyle(Color.sonicoveAmber)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 16)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Rectangle()
+                                .fill(Color.sonicoveLabel.opacity(0.08))
+                                .frame(height: 1)
+                                .padding(.leading, 16)
+
+                            Button {
+                                Task { await runImport() }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Text(working
+                                         ? sonicoveLocalized("正在导入…", "Importing…")
+                                         : sonicoveLocalized("开始导入", "Start import"))
+                                        .font(SonicoveFont.appFont(15, .semibold))
+                                    Spacer(minLength: 0)
+                                    if working { ProgressView().tint(Color.sonicoveComment) }
+                                }
+                                .foregroundStyle(working || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                                 ? Color.sonicoveComment
+                                                 : Color.sonicoveLabel)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 16)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(working || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        .background {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(Color.sonicoveLabel.opacity(0.06))
                         }
 
                         if let errorText {
@@ -327,46 +374,57 @@ struct PlaylistImportSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        if working {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                Text(progressText)
-                                    .font(SonicoveFont.appFont(12))
-                                    .foregroundStyle(Color.sonicoveComment)
-                                    .lineLimit(2)
-                            }
+                        if working, !progressText.isEmpty {
+                            Text(progressText)
+                                .font(SonicoveFont.appFont(12))
+                                .foregroundStyle(Color.sonicoveComment)
                         }
 
-                        HStack(spacing: 10) {
-                            GlassButton(title: sonicoveLocalized("选择 JSON / 文本文件", "Choose JSON / text"), systemName: "doc") {
-                                showFileImporter = true
-                            }
-                            GlassButton(
-                                title: working
-                                    ? sonicoveLocalized("正在导入…", "Importing…")
-                                    : sonicoveLocalized("导入", "Import"),
-                                systemName: "square.and.arrow.down",
-                                prominent: true
-                            ) {
-                                Task { await runImport() }
-                            }
-                            .disabled(working)
+                        // 说明
+                        Text(sonicoveLocalized("说明", "Notes"))
+                            .font(SonicoveFont.appFont(14, .semibold))
+                            .foregroundStyle(Color.sonicoveComment)
+                            .padding(.leading, 4)
+                            .padding(.top, 4)
+                        Text(sonicoveLocalized(
+                            "歌单只保存到本机，不会修改原音乐软件。支持网易云歌单链接与各平台导出的歌单 JSON。",
+                            "Playlists stay on this device and never touch the original service. NetEase links and exported playlist JSON are supported."
+                        ))
+                        .font(SonicoveFont.appFont(13))
+                        .foregroundStyle(Color.sonicoveLabel.opacity(0.8))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .background {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(Color.sonicoveLabel.opacity(0.06))
                         }
                     }
                     .padding(16)
-                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 30)
                 }
                 .sonicoveScrollIndicatorsHidden()
             }
-            .navigationTitle(sonicoveLocalized("导入歌单", "Import Playlist"))
+            .navigationTitle(sonicoveLocalized("导入歌单", "Import playlist"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(sonicoveLocalized("关闭", "Close")) { dismiss() }
-                        .foregroundStyle(Color.sonicoveAmber)
+                    Button {
+                        SonicoveHaptics.tap()
+                        dismiss()
+                    } label: {
+                        Text(sonicoveLocalized("取消", "Cancel"))
+                            .font(SonicoveFont.appFont(15, .semibold))
+                            .foregroundStyle(Color.sonicoveAmber)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background { Capsule().fill(Color.sonicoveComment.opacity(0.18)) }
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
+        .modifier(SonicoveSheetModifier(detents: [.large], dragIndicator: true))
         .fileImporter(
             isPresented: $showFileImporter,
             allowedContentTypes: [.json, .plainText, .text],

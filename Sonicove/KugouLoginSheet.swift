@@ -56,6 +56,7 @@ struct KugouLoginSheet: View {
         }
         .onAppear { startLogin() }
         .onDisappear { timer?.invalidate() }
+        .modifier(SonicoveSheetModifier(detents: [.large], dragIndicator: false))
     }
 
     @ViewBuilder

@@ -216,6 +216,7 @@ struct ProfileView: View {
                     accountEntryCard
                     recentAndDownloadsCard
                     appearanceCard
+                    sponsorCard
                     profileVersionFooter
                 }
                 .padding(.horizontal, isNativeClean ? 24 : 16)
@@ -434,10 +435,6 @@ struct ProfileView: View {
                 )
             }
 
-            Text(sonicoveLocalized("右侧频谱：点击上传卡片背景，长按更换或删除", "Bars on the right: tap to set a card background, long-press to change or remove"))
-                .font(SonicoveFont.appFont(10))
-                .foregroundStyle(Color.sonicoveComment.opacity(0.85))
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
         .background {
