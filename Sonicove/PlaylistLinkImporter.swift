@@ -304,7 +304,7 @@ struct PlaylistImportSheet: View {
                             TextEditor(text: $input)
                                 .font(SonicoveFont.appFont(14))
                                 .foregroundStyle(Color.sonicoveLabel)
-                                .scrollContentBackground(.hidden)
+                                .sonicoveScrollContentBackgroundHidden()
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 6)
                                 .frame(minHeight: 210)
