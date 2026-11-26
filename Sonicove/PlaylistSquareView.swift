@@ -56,9 +56,9 @@ struct PlaylistSquareView: View {
         return saved
     }
 
+    /// 直接显示全部歌单，不再需要「展开全部」
     private var visiblePlaylists: [Playlist] {
-        if source == .netease { return playlists }
-        return expanded ? playlists : Array(playlists.prefix(18))
+        playlists
     }
 
     /// Keep the original adaptive catalogue layout on iPad. The later two-column
@@ -124,8 +124,6 @@ struct PlaylistSquareView: View {
                                 playlistRail
                                 if source == .netease {
                                     neteaseLoadMoreFooter
-                                } else if playlists.count > 8 {
-                                    expandButton
                                 }
                             }
 
@@ -817,7 +815,18 @@ struct PlaylistSquareView: View {
         guard requestedSource == source else {
             return
         }
-        categories = loadedCategories
+        // 平台分类里本身可能带「全部」，与本地占位重复，这里按 id / 名称去重
+        var seenIDs = Set<String>()
+        var seenNames = Set<String>()
+        var deduped: [PlaylistSquareCategory] = []
+        for category in loadedCategories {
+            let nameKey = category.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !seenIDs.contains(category.id), !seenNames.contains(nameKey) else { continue }
+            seenIDs.insert(category.id)
+            seenNames.insert(nameKey)
+            deduped.append(category)
+        }
+        categories = deduped
         if !categories.contains(where: { $0.id == selectedCategory }) {
             selectedCategory = PlaylistSquareCategory.all.id
         }

@@ -223,9 +223,6 @@ struct LocalMusicSection: View {
                     .font(SonicoveFont.appFont(12, .medium))
                     .foregroundStyle(Color.sonicoveSage)
             }
-            if !store.playlists.isEmpty {
-                secondaryActions
-            }
         }
         .sheet(isPresented: $showLikedSongs) {
             LikedSongsSheet()

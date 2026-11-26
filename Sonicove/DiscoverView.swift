@@ -1999,7 +1999,8 @@ struct DiscoverView: View {
                 activeLoadKey = nil
             }
         }
-        let cacheable = requestedCat == "全部" || requestedSource != .netease
+        // 缓存始终可用：切换分类或返回首页时先展示旧数据，避免反复出现加载态
+        let cacheable = true
         if let cached = cache.cached(for: requestedSource), !force, cacheable {
             guard !Task.isCancelled, activeLoadToken == loadToken, requestedSource == source else { return }
             apply(cached)
@@ -2143,6 +2144,17 @@ struct DiscoverView: View {
         }
     }
 
+    /// 网易云首页推荐：优先每日推荐，未登录/失败时回落到热门搜索，避免首页空着反复加载
+    private static func netEaseHomeRecommend() async -> [Song] {
+        if let daily = try? await NetEaseAPI.shared.dailyRecommend(), !daily.isEmpty {
+            return daily
+        }
+        if let hot = try? await NetEaseAPI.shared.search(keyword: "热门歌曲", limit: 30), !hot.isEmpty {
+            return hot
+        }
+        return []
+    }
+
     private func fetchSnapshot(for source: SearchProvider, neteaseCat: String) async throws -> DiscoverCache.Snapshot {
         var snapshot = DiscoverCache.Snapshot()
         snapshot.savedAt = Date()
@@ -2161,7 +2173,7 @@ struct DiscoverView: View {
             snapshot.personalized = playlists
         case .netease:
             async let a: [TopList] = (try? await NetEaseAPI.shared.topLists()) ?? []
-            async let b: [Song] = (try? await NetEaseAPI.shared.dailyRecommend()) ?? []
+            async let b: [Song] = await Self.netEaseHomeRecommend()
             async let c: [Album] = (try? await NetEaseAPI.shared.newAlbums(limit: 18)) ?? []
             async let d: [Artist] = (try? await NetEaseAPI.shared.topArtists(limit: 18)) ?? []
             async let e: [Playlist] = (try? await NetEaseAPI.shared.recommendedHomePlaylists(loggedIn: auth.isLoggedIn, limit: 18)) ?? []

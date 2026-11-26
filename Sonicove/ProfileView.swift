@@ -38,6 +38,7 @@ struct ProfileView: View {
     @State private var profilePlatformFocused = false
     /// 下载管理面板
     @State private var showDownloadManager = false
+    @State private var showSponsorship = false
     // 账号音源与同步：各平台登录弹窗与退出确认
     @State private var showNeteaseLogin = false
     @State private var showQQLogin = false
@@ -252,6 +253,10 @@ struct ProfileView: View {
             WallpaperPhotoPicker(allowsMultiple: false) { data in
                 avatarStore.save(data: data)
             }
+        }
+        .sheet(isPresented: $showSponsorship) {
+            SponsorshipSheet()
+                .environmentObject(theme)
         }
         .sheet(isPresented: $showDownloadManager) {
             DownloadManagerSheet()
@@ -601,6 +606,46 @@ struct ProfileView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassPressButtonStyle(scale: 0.985))
+    }
+
+    /// 支持项目：底部入口，点开赞助页面
+    private var sponsorCard: some View {
+        Button {
+            SonicoveHaptics.tap()
+            showSponsorship = true
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "heart.circle.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
+                    Text(sonicoveLocalized("支持项目", "Support"))
+                        .font(SonicoveFont.appFont(16, .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
+                }
+                HStack(spacing: 12) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
+                    Text(sonicoveLocalized("赞赏支持项目", "Sponsor this project"))
+                        .font(SonicoveFont.appFont(16))
+                        .foregroundStyle(Color.sonicoveLabel)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveComment.opacity(0.6))
+                }
+                Text(sonicoveLocalized("感谢每一位支持 Sonicove 的朋友。", "Thanks to everyone supporting Sonicove."))
+                    .font(SonicoveFont.appFont(11))
+                    .foregroundStyle(Color.sonicoveComment)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .sonicoveCardShadow(radius: 8, y: 3)
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.98))
     }
 
     /// 外观：跟随系统 / 浅色 / 深色（原设置页的「主题模式」，移到这里）
@@ -1050,12 +1095,8 @@ struct ProfileView: View {
     private var profileCardButton: some View {
         Button {
             SonicoveHaptics.tap()
-            if cardStore.current != nil {
-                // 已有名片：点一下看大图，换封面走长按菜单
-                showCardPreview = true
-            } else {
-                showCardPicker = true
-            }
+            // 点击频谱：上传卡片背景；已有卡片时再点即更换，删除走长按菜单
+            showCardPicker = true
         } label: {
             SonicoveAudioBars(
                 animating: player.isPlaying,
@@ -1067,7 +1108,7 @@ struct ProfileView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(cardStore.current == nil
                             ? sonicoveLocalized("上传卡片背景", "Upload card background")
-                            : sonicoveLocalized("查看卡片背景", "View card background"))
+                            : sonicoveLocalized("更换卡片背景", "Change card background"))
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.6).onEnded { _ in
                 SonicoveHaptics.tap()
@@ -1430,6 +1471,9 @@ struct SettingsView: View {
     @AppStorage("sonicove.showSongVIPBadge") private var showSongVIPBadge = true
     /// 高刷新率请求，默认开启
     @AppStorage("sonicove.enableHighRefresh") private var enableHighRefresh = true
+    @AppStorage(SonicoveDownloadQuality.storageKey) private var downloadQualityRaw = SonicoveDownloadQuality.lossless.rawValue
+    @AppStorage("sonicove.download.saveLyric") private var saveLyricWithDownload = true
+    @State private var storageRefreshTick = 0
     @AppStorage("sonicove.audio.mixothers.v1") private var mixesWithOthers = false
     @AppStorage("sonicove.nowPlaying.enabled.v1") private var nowPlayingEnabled = true
     @AppStorage("sonicove.audioQuality") private var playbackAudioQualityRaw = SonicoveAudioQuality.hires.rawValue
@@ -2055,6 +2099,8 @@ struct SettingsView: View {
                 if showAudioSettings && (showPlaybackSettings || showEqualizerSettings) { catalogDivider }
                 if showPlaybackSettings { playbackSection }
                 if showPlaybackSettings && showEqualizerSettings { catalogDivider }
+                if showEqualizerSettings { performanceSection }
+                if showEqualizerSettings { catalogDivider }
                 if showEqualizerSettings { equalizerSection }
             }
         }
@@ -2064,6 +2110,8 @@ struct SettingsView: View {
     private var utilitySettingsGroup: some View {
         if showBackupSettings || showChangelogSettings || showSupportSettings {
             SettingsCatalogGroup {
+                if showBackupSettings { storageSection }
+                if showBackupSettings { catalogDivider }
                 if showBackupSettings { backupSection }
                 if showBackupSettings && (showChangelogSettings || showSupportSettings) { catalogDivider }
                 if showChangelogSettings { changelogSection }
@@ -3385,6 +3433,42 @@ struct SettingsView: View {
             .contentShape(Rectangle())
     }
 
+    /// 显示与性能：强制高刷新率 + 帧率说明（设置在均衡器上方）
+    @ViewBuilder
+    private var performanceSection: some View {
+        Toggle(isOn: Binding(
+            get: { enableHighRefresh },
+            set: { value in
+                enableHighRefresh = value
+                HighRefreshKeeper.shared.configure(enabled: value)
+                SonicoveHaptics.select()
+            }
+        )) {
+            HStack(spacing: 12) {
+                Image(systemName: "speedometer")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveAmber)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(sonicoveLocalized("强制 120Hz", "Force 120Hz"))
+                        .font(SonicoveFont.appFont(15))
+                        .foregroundStyle(Color.sonicoveLabel)
+                    Text(sonicoveLocalized("开启后保持最高刷新率，歌词与动画更顺；更耗电、更热。", "Keeps the highest refresh rate. Smoother lyrics and animations, more heat and battery use."))
+                        .font(SonicoveFont.appFont(11))
+                        .foregroundStyle(Color.sonicoveComment)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .toggleStyle(.switch)
+        .tint(Color.sonicoveAmber)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 14)
+        .onAppear {
+            HighRefreshKeeper.shared.configure(enabled: enableHighRefresh)
+        }
+    }
+
     /// 播放与歌词设置。
     private var equalizerSection: some View {
         Button {
@@ -3487,27 +3571,6 @@ struct SettingsView: View {
                     player.setNowPlayingEnabled(value)
                 }
 
-                Divider().overlay(Color.sonicoveComment.opacity(0.15))
-
-                HStack(spacing: 12) {
-                    Image(systemName: "speedometer")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.sonicoveAmber)
-                        .frame(width: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("120Hz 高刷新")
-                            .font(SonicoveFont.appFont(15))
-                            .foregroundStyle(Color.sonicoveLabel)
-                    }
-                    Spacer()
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 17))
-                        .foregroundStyle(Color.sonicoveAmber)
-                }
-                .onAppear {
-                    enableHighRefresh = true
-                    HighRefreshKeeper.shared.configure(enabled: true)
-                }
 
                 Divider().overlay(Color.sonicoveComment.opacity(0.15))
 
@@ -3626,6 +3689,111 @@ struct SettingsView: View {
             .buttonStyle(.plain)
         }
     }
+    /// 储存与下载：真实缓存统计 + 一键清理 + 下载音质 + 保存歌词
+    @ViewBuilder
+    private var storageSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: "internaldrive.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.sonicoveAmber)
+                    .frame(width: 28)
+                Text(sonicoveLocalized("储存与下载", "Storage & downloads"))
+                    .font(SonicoveFont.appFont(15, .semibold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Spacer(minLength: 8)
+                Text(SonicoveStorageUsage.formatted(SonicoveStorageUsage.totalBytes))
+                    .font(SonicoveFont.appFont(13, .medium))
+                    .foregroundStyle(Color.sonicoveComment)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                storageRow(
+                    icon: "photo.on.rectangle",
+                    title: sonicoveLocalized("封面与图片缓存", "Cover & image cache"),
+                    bytes: SonicoveStorageUsage.imageCacheBytes
+                )
+                storageRow(
+                    icon: "waveform",
+                    title: sonicoveLocalized("音频与视频临时文件", "Audio & video temp files"),
+                    bytes: SonicoveStorageUsage.mediaTempBytes
+                )
+                storageRow(
+                    icon: "clock.arrow.circlepath",
+                    title: sonicoveLocalized("临时文件", "Temporary files"),
+                    bytes: SonicoveStorageUsage.tempBytes
+                )
+            }
+
+            Button {
+                SonicoveHaptics.tap()
+                SonicoveStorageUsage.clearCaches()
+                storageRefreshTick += 1
+                ToastCenter.shared.show(sonicoveLocalized("缓存已清理", "Cache cleared"))
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "trash")
+                    Text(sonicoveLocalized("清除缓存", "Clear cache"))
+                }
+                .font(SonicoveFont.appFont(14, .semibold))
+                .foregroundStyle(Color.sonicoveAmber)
+            }
+            .buttonStyle(.plain)
+
+            Text(sonicoveLocalized("清理缓存不会删除「下载管理」里手动下载的歌曲。", "Clearing the cache never deletes songs you downloaded in Downloads."))
+                .font(SonicoveFont.appFont(11))
+                .foregroundStyle(Color.sonicoveComment)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 12) {
+                Text(sonicoveLocalized("下载音质", "Download quality"))
+                    .font(SonicoveFont.appFont(14))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Spacer(minLength: 8)
+                Picker("", selection: $downloadQualityRaw) {
+                    ForEach(SonicoveDownloadQuality.allCases) { quality in
+                        Text(quality.title).tag(quality.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(Color.sonicoveAmber)
+            }
+
+            Toggle(isOn: $saveLyricWithDownload) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(sonicoveLocalized("下载歌曲时同时保存歌词（.lrc）", "Save lyrics (.lrc) with downloads"))
+                        .font(SonicoveFont.appFont(14))
+                        .foregroundStyle(Color.sonicoveLabel)
+                    Text(sonicoveLocalized("歌词与歌曲同名，放在下载目录里，可直接给其他播放器使用。", "Lyrics share the song's name and sit next to it in the downloads folder."))
+                        .font(SonicoveFont.appFont(11))
+                        .foregroundStyle(Color.sonicoveComment)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.switch)
+            .tint(Color.sonicoveAmber)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 14)
+        .id(storageRefreshTick)
+    }
+
+    private func storageRow(icon: String, title: String, bytes: Int64) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.sonicoveComment)
+                .frame(width: 24)
+            Text(title)
+                .font(SonicoveFont.appFont(13))
+                .foregroundStyle(Color.sonicoveLabel)
+            Spacer(minLength: 8)
+            Text(SonicoveStorageUsage.formatted(bytes))
+                .font(SonicoveFont.appFont(12, .medium))
+                .foregroundStyle(Color.sonicoveComment)
+        }
+    }
+
     private var backupSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button {

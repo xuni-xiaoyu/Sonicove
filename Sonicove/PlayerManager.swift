@@ -1985,6 +1985,17 @@ final class PlayerManager: NSObject, ObservableObject {
             }
             return
         }
+        // 拔出耳机 / 蓝牙断开：按设置自动暂停
+        if Self.pauseOnHeadphoneUnplug, isOutputDisconnected(notification), isPlaying {
+            SonicoveLogger.shared.log("检测到输出设备断开，自动暂停", level: .info)
+            clearAudioRecoveryIntent()
+            isPlaying = false
+            player?.pause()
+            flushListeningDuration()
+            resetListeningProgress()
+            stopAudioSessionWatchdog()
+            return
+        }
         sessionConfigured = false
         if isPlaying || player?.timeControlStatus == .playing {
             rememberAudioPlaybackIntent()
@@ -1992,6 +2003,18 @@ final class PlayerManager: NSObject, ObservableObject {
         if shouldResumeAfterAudioLoss || isPlaying || player?.timeControlStatus == .playing {
             scheduleAudioRecovery(reason: "音频路由变化", delay: 0.12)
         }
+    }
+
+    /// 「拔出耳机自动暂停」开关（设置页写入）
+    static var pauseOnHeadphoneUnplug: Bool {
+        UserDefaults.standard.object(forKey: "sonicove.pauseOnHeadphoneUnplug") as? Bool ?? true
+    }
+
+    /// 路由变化是否为「输出设备断开」（耳机拔掉 / 蓝牙断开 / 车载断开）
+    private func isOutputDisconnected(_ notification: Notification) -> Bool {
+        guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return false }
+        return reason == .oldDeviceUnavailable
     }
 
     // MARK: - 来电/中断处理
