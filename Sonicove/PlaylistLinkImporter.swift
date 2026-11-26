@@ -37,7 +37,10 @@ enum PlaylistImportError: LocalizedError {
         case .emptyInput:
             return sonicoveLocalized("请输入歌单链接或歌单 JSON 内容", "Paste a playlist link or playlist JSON first")
         case .unrecognized:
-            return sonicoveLocalized("无法识别歌单格式", "Unrecognized playlist format")
+            return sonicoveLocalized(
+                "没有识别到歌单：请粘贴网易云歌单链接（含 163cn.tv 短链），或每行写一首「歌名 - 歌手」",
+                "No playlist recognised: paste a NetEase playlist link (163cn.tv short links work), or one song per line as \"name - artist\""
+            )
         case .emptyPlaylist:
             return sonicoveLocalized("歌单中没有可导入的歌曲", "No importable songs in this playlist")
         case .fetchFailed(let message):
@@ -68,7 +71,7 @@ final class PlaylistLinkImporter: ObservableObject {
         var requested = 0
         var unmatched = 0
 
-        if let id = Self.neteasePlaylistID(in: text) {
+        if let id = await Self.neteasePlaylistIDAsync(in: text) {
             progress(sonicoveLocalized("正在读取网易云歌单…", "Loading NetEase playlist…"))
             do {
                 songs = try await NetEaseAPI.shared.playlistTracks(id: id)
@@ -132,6 +135,43 @@ final class PlaylistLinkImporter: ObservableObject {
     // MARK: 解析（与 Moumusic 一致）
 
     /// 从链接 / 歌单 ID / 分享文案里取出网易云歌单 ID
+    /// 异步识别网易云歌单：支持短链（163cn.tv）、分享文本里夹带的链接
+    static func neteasePlaylistIDAsync(in text: String) async -> Int? {
+        if let id = neteasePlaylistID(in: text) { return id }
+        guard let url = firstLink(in: text) else { return nil }
+        let host = (url.host ?? "").lowercased()
+        guard host.contains("163") else { return nil }
+        if let resolved = try? await followRedirect(url), let id = neteasePlaylistID(in: resolved) {
+            return id
+        }
+        return neteasePlaylistID(in: url.absoluteString)
+    }
+
+    /// 从任意文本里抓第一个链接（分享文案常见「歌单名 https://…」）
+    static func firstLink(in text: String) -> URL? {
+        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+            let range = NSRange(text.startIndex..., in: text)
+            if let match = detector.firstMatch(in: text, range: range),
+               let url = match.url {
+                return url
+            }
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("http"), let url = URL(string: trimmed) { return url }
+        return nil
+    }
+
+    /// 跟随重定向，拿到最终链接（网易云短链会跳到带 id 的地址）
+    private static func followRedirect(_ url: URL) async throws -> String {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 12
+        let (_, response) = try await URLSession.shared.data(for: request)
+        if let final = response.url?.absoluteString { return final }
+        return url.absoluteString
+    }
+
     static func neteasePlaylistID(in text: String) -> Int? {
         let lower = text.lowercased()
         // 纯数字：直接当歌单 ID

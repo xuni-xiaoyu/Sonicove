@@ -75,6 +75,20 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.43",
+            version: "1.7.43",
+            title: "导入识别增强",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "导入歌单支持网易云短链（163cn.tv）与分享文案里夹带的链接"
+            ],
+            fixes: [
+                "修复粘贴歌单后提示「无法识别歌单格式」"
+            ]
+        ),
+        VersionLog(
             id: "1.7.42",
             version: "1.7.42",
             title: "刷新稳定性与导入修复",
