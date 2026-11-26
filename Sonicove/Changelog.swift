@@ -75,6 +75,19 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.36",
+            version: "1.7.36",
+            title: "歌单封面按封面主色渐隐（Apple Music 效果）",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "歌单 / 榜单详情：顶部大封面按宽度铺满，下沿长渐变融进封面主色底，整页像 Apple Music 一样沉浸",
+                "返回、搜索圆钮用半透明胶囊压在封面上"
+            ],
+            fixes: []
+        ),
+        VersionLog(
             id: "1.7.35",
             version: "1.7.35",
             title: "歌单封面铺满顶部（Apple Music 风格）",

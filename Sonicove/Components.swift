@@ -1913,6 +1913,21 @@ struct ImmersiveSongListPage: View {
     @State private var showSearch = false
     @State private var descriptionExpanded = false
     @State private var showDownload = false
+    /// 封面主色（用于把封面自然过渡到同色底）
+    @State private var dominantColor: RGBColor?
+
+    /// 封面下方的背景底色：取封面主色压暗；拿不到就用纯黑/浅灰兜底
+    private var backdropTint: Color {
+        if let dominantColor {
+            return dominantColor
+                .withSaturation(colorScheme == .dark ? 0.30 : 0.34)
+                .withLightness(colorScheme == .dark ? 0.10 : 0.88)
+                .color
+        }
+        return colorScheme == .dark
+            ? Color(red: 0.05, green: 0.05, blue: 0.07)
+            : Color(red: 0.96, green: 0.96, blue: 0.97)
+    }
 
     private var filteredSongs: [Song] {
         let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -1930,28 +1945,30 @@ struct ImmersiveSongListPage: View {
             let coverHeight = min(geo.size.width, geo.size.height * 0.52)
 
             ZStack(alignment: .topLeading) {
-                // 背景：整页封面模糊（压暗），保证白字始终可读
-                Color.black.ignoresSafeArea()
-                CoverBlurBackground(url: coverURL, scheme: colorScheme)
-                    .ignoresSafeArea()
-                Color.black.opacity(0.28).ignoresSafeArea()
+                // 背景：封面主色压暗后的整页底色，顶部封面渐隐进这个色
+                backdropTint.ignoresSafeArea()
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
-                        // 顶部清晰封面：铺满宽度，下沿渐隐进模糊底
+                        // 顶部大封面：铺满宽度（近方形），下沿长渐变融进同色底
                         CoverImage(url: coverURL, size: geo.size.width, cornerRadius: 0)
                             .frame(width: geo.size.width, height: coverHeight)
                             .clipped()
                             .overlay(alignment: .bottom) {
                                 LinearGradient(
-                                    colors: [.clear, .clear, Color.black.opacity(0.55)],
+                                    stops: [
+                                        .init(color: backdropTint.opacity(0), location: 0),
+                                        .init(color: backdropTint.opacity(0.35), location: 0.45),
+                                        .init(color: backdropTint.opacity(0.82), location: 0.75),
+                                        .init(color: backdropTint, location: 1)
+                                    ],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
-                                .frame(height: coverHeight * 0.42)
+                                .frame(height: coverHeight * 0.62)
+                                .offset(y: coverHeight * 0.16)
                                 .allowsHitTesting(false)
                             }
-
                         VStack(alignment: .leading, spacing: 16) {
                             // 标题区
                             VStack(spacing: 7) {
@@ -2049,6 +2066,24 @@ struct ImmersiveSongListPage: View {
         }
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
+        .task(id: coverURL) { await extractDominantColor() }
+    }
+
+    /// 一次性读取封面主色（失败就保持兜底色，不影响布局）
+    private func extractDominantColor() async {
+        guard let url = coverURL else { return }
+        let image: UIImage?
+        if url.isFileURL {
+            image = UIImage(contentsOfFile: url.path)
+        } else if let data = try? await URLSession.shared.data(from: url).0 {
+            image = UIImage(data: data)
+        } else {
+            image = nil
+        }
+        guard let image, let dominant = PaletteExtractor.dominantColor(in: image) else { return }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            dominantColor = dominant
+        }
     }
 
     private var searchField: some View {
