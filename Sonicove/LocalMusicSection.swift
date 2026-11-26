@@ -118,20 +118,26 @@ struct LocalMusicSection: View {
                     selected = playlist
                 } label: {
                     HStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(LinearGradient(colors: [Color.sonicoveAmber.opacity(0.75), Color.sonicoveAmber.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 56, height: 56)
-                            Image(systemName: "music.note.list")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(.white)
+                        if let cover = playlist.coverURL {
+                            CoverImage(url: cover, size: 56, cornerRadius: 12)
+                        } else {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(LinearGradient(colors: [Color.sonicoveAmber.opacity(0.75), Color.sonicoveAmber.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 56, height: 56)
+                                Image(systemName: "music.note.list")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             Text(playlist.name)
                                 .font(SonicoveFont.appFont(15, .medium))
                                 .foregroundStyle(Color.sonicoveLabel)
                                 .lineLimit(1)
-                            Text(sonicoveLocalSongCountText(playlist.songs.count))
+                            Text([playlist.sourceLabel, sonicoveLocalSongCountText(playlist.songs.count)]
+                                .compactMap { $0 }
+                                .joined(separator: " · "))
                                 .font(SonicoveFont.appFont(12))
                                 .foregroundStyle(Color.sonicoveComment)
                         }
@@ -621,9 +627,11 @@ struct LocalPlaylistDetailSheet: View {
                 GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
                 if let playlist {
                     ImmersiveSongListPage(
-                        coverURL: playlist.songs.first?.coverURL,
+                        coverURL: playlist.coverURL ?? playlist.songs.first?.coverURL,
                         title: playlist.name,
-                        subtitle: "本地歌单",
+                        subtitle: [playlist.sourceLabel ?? "本地歌单", playlist.creatorName]
+                            .compactMap { $0 }
+                            .joined(separator: " · "),
                         countText: sonicoveLocalSongCountText(playlist.songs.count),
                         songs: playlist.songs,
                         extraActionIcon: "plus",

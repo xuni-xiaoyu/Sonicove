@@ -6,14 +6,31 @@ struct LocalPlaylist: Identifiable, Codable, Hashable {
     var name: String
     var songs: [Song] = []
     var createdAt = Date()
+    /// 歌单封面（导入时从来源平台带过来，自建歌单为空）
+    var coverURL: URL?
+    /// 来源平台，例如「网易云音乐」
+    var sourceLabel: String?
+    /// 来源创建者
+    var creatorName: String?
 
-    enum CodingKeys: String, CodingKey { case id, name, songs, createdAt }
+    enum CodingKeys: String, CodingKey { case id, name, songs, createdAt, coverURL, sourceLabel, creatorName }
 
-    init(id: UUID = UUID(), name: String, songs: [Song] = [], createdAt: Date = Date()) {
+    init(
+        id: UUID = UUID(),
+        name: String,
+        songs: [Song] = [],
+        createdAt: Date = Date(),
+        coverURL: URL? = nil,
+        sourceLabel: String? = nil,
+        creatorName: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.songs = songs
         self.createdAt = createdAt
+        self.coverURL = coverURL
+        self.sourceLabel = sourceLabel
+        self.creatorName = creatorName
     }
 
     init(from decoder: Decoder) throws {
@@ -22,6 +39,9 @@ struct LocalPlaylist: Identifiable, Codable, Hashable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "未命名歌单"
         songs = try c.decodeIfPresent([Song].self, forKey: .songs) ?? []
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? .distantPast
+        coverURL = try c.decodeIfPresent(URL.self, forKey: .coverURL)
+        sourceLabel = try c.decodeIfPresent(String.self, forKey: .sourceLabel)
+        creatorName = try c.decodeIfPresent(String.self, forKey: .creatorName)
     }
 }
 
@@ -46,8 +66,18 @@ final class LocalLibraryStore: ObservableObject {
     }
 
     @discardableResult
-    func createPlaylist(name: String) -> LocalPlaylist {
-        let playlist = LocalPlaylist(name: name)
+    func createPlaylist(
+        name: String,
+        coverURL: URL? = nil,
+        sourceLabel: String? = nil,
+        creatorName: String? = nil
+    ) -> LocalPlaylist {
+        let playlist = LocalPlaylist(
+            name: name,
+            coverURL: coverURL,
+            sourceLabel: sourceLabel,
+            creatorName: creatorName
+        )
         playlists.append(playlist)
         return playlist
     }

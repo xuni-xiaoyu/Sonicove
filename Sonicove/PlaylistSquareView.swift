@@ -29,6 +29,8 @@ struct PlaylistSquareView: View {
     /// 已经完成过首屏加载：返回本页时不再重新请求，避免页面跳动
     @State private var didCompleteInitialLoad = false
     @State private var isRefreshingAll = false
+    /// 下拉刷新的轮次：每次刷新取下一批分类歌单，避免总是同样内容
+    @State private var refreshRound = 0
     @State private var neteaseHasMore = false
     @State private var neteaseOffset = 0
     @State private var isLoadingMore = false
@@ -653,7 +655,10 @@ struct PlaylistSquareView: View {
             var nextOffset = 0
             switch requestedSource {
             case .netease:
-                let page = try await loadNeteaseCategory(category.name, offset: 0)
+                let page = try await loadNeteaseCategory(
+                    category.name,
+                    offset: refreshOffset(force: force, category: category)
+                )
                 loadedPlaylists = page.playlists
                 hasMore = page.hasMore
                 nextOffset = page.nextOffset
@@ -727,6 +732,12 @@ struct PlaylistSquareView: View {
         categories.first(where: { $0.id == selectedCategory }) ?? .all
     }
 
+    /// 下拉刷新时按轮次取下一批歌单；普通进入仍是第一页
+    private func refreshOffset(force: Bool, category: PlaylistSquareCategory) -> Int {
+        guard force, category.id == PlaylistSquareCategory.all.id else { return 0 }
+        return max(0, refreshRound % 5) * 18
+    }
+
     private func loadNeteaseCategory(_ category: String, offset: Int) async throws -> PlaylistSquarePage {
         switch category {
         case "推荐歌单":
@@ -785,20 +796,21 @@ struct PlaylistSquareView: View {
     private func refreshAll() async {
         guard !isRefreshingAll else { return }
         isRefreshingAll = true
+        defer { isRefreshingAll = false }
         SonicoveHaptics.tap()
-        // 下拉刷新：保留当前列表直到新数据回来，避免出现空白或「已取消」
+        // 下拉刷新：真正重新请求，成功后整体替换；失败保留旧内容
         resetNeteasePaging()
         expanded = false
-        async let lists: Void = load(force: true)
-        async let hot: Void = loadHotSongs()
-        _ = await (lists, hot)
-        isRefreshingAll = false
+        refreshRound += 1
+        await load(force: true)
+        await loadHotSongs(force: true)
     }
 
     @MainActor
-    private func loadHotSongs() async {
+    private func loadHotSongs(force: Bool = false) async {
         guard !hotSongsLoading else { return }
         hotSongsLoading = true
+        defer { hotSongsLoading = false }
         let requested = source
         var loaded: [Song] = []
         switch requested {
@@ -813,12 +825,11 @@ struct PlaylistSquareView: View {
         case .migu:
             loaded = (try? await AdditionalCatalogSearchAPI.searchMigu(keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
         }
-        guard requested == source else {
-            hotSongsLoading = false
-            return
+        guard requested == source else { return }
+        // 网络失败或返回空时保留上一次的列表，避免刷新后 30 首消失
+        if !loaded.isEmpty || force {
+            hotSongs = loaded.isEmpty ? hotSongs : loaded
         }
-        hotSongs = loaded
-        hotSongsLoading = false
         SonicoveLogger.shared.log("发现页热门歌曲：平台=\(requested.rawValue) 数量=\(loaded.count)", level: loaded.isEmpty ? .warn : .info)
     }
 

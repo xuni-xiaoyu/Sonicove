@@ -259,6 +259,28 @@ final class NetEaseAPI {
         return list.compactMap(Playlist.init(json:))
     }
 
+    /// 歌单基本信息（导入本地歌单时用来带上歌单名、封面与创建者）
+    struct PlaylistMeta {
+        let name: String
+        let coverURL: URL?
+        let creatorName: String
+    }
+
+    func playlistMeta(id: Int) async throws -> PlaylistMeta? {
+        let json = try await request("/api/v6/playlist/detail", payload: ["id": id, "n": 1, "s": 8], crypto: "eapi")
+        guard let playlist = json["playlist"] as? [String: Any] else { return nil }
+        let name = (playlist["name"] as? String) ?? ""
+        let creator = ((playlist["creator"] as? [String: Any])?["nickname"] as? String)
+            ?? (playlist["creatorNickname"] as? String)
+            ?? ""
+        let cover = (playlist["coverImgUrl"] as? String) ?? (playlist["coverUrl"] as? String) ?? ""
+        return PlaylistMeta(
+            name: name,
+            coverURL: cover.isEmpty ? nil : URL(string: cover),
+            creatorName: creator
+        )
+    }
+
     func playlistTracks(id: Int) async throws -> [Song] {
         let json = try await request("/api/v6/playlist/detail", payload: ["id": id, "n": 100000, "s": 8], crypto: "eapi")
         let playlist = json["playlist"] as? [String: Any] ?? [:]

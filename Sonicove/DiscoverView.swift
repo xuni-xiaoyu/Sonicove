@@ -2236,13 +2236,14 @@ struct DiscoverView: View {
 
     @MainActor
     private func apply(_ snapshot: DiscoverCache.Snapshot) {
-        dailySongs = snapshot.dailySongs
-        newAlbums = snapshot.newAlbums
-        topArtists = snapshot.topArtists
-        topLists = snapshot.topLists
-        personalized = snapshot.personalized
-        qqTopLists = snapshot.qqTopLists
-        kugouTopLists = snapshot.kugouTopLists
+        // 只替换有内容的板块：某一路请求失败时不会把已有内容清空
+        if !snapshot.dailySongs.isEmpty { dailySongs = snapshot.dailySongs }
+        if !snapshot.newAlbums.isEmpty { newAlbums = snapshot.newAlbums }
+        if !snapshot.topArtists.isEmpty { topArtists = snapshot.topArtists }
+        if !snapshot.topLists.isEmpty { topLists = snapshot.topLists }
+        if !snapshot.personalized.isEmpty { personalized = snapshot.personalized }
+        if !snapshot.qqTopLists.isEmpty { qqTopLists = snapshot.qqTopLists }
+        if !snapshot.kugouTopLists.isEmpty { kugouTopLists = snapshot.kugouTopLists }
     }
 
     private var hasAnyData: Bool {

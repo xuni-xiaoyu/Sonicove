@@ -70,6 +70,9 @@ final class PlaylistLinkImporter: ObservableObject {
         var songs: [Song] = []
         var requested = 0
         var unmatched = 0
+        var coverURL: URL?
+        var sourceLabel: String?
+        var creatorName: String?
 
         if let id = await Self.neteasePlaylistIDAsync(in: text) {
             progress(sonicoveLocalized("正在读取网易云歌单…", "Loading NetEase playlist…"))
@@ -85,7 +88,15 @@ final class PlaylistLinkImporter: ObservableObject {
                     throw PlaylistImportError.fetchFailed(error.localizedDescription)
                 }
             }
-            name = sonicoveLocalized("网易云歌单 \(id)", "NetEase Playlist \(id)")
+            // 带上歌单名 / 封面 / 创建者，导入后本地歌单也有完整信息
+            if let meta = try? await NetEaseAPI.shared.playlistMeta(id: id) {
+                if !meta.name.isEmpty { name = meta.name }
+                coverURL = meta.coverURL
+                creatorName = meta.creatorName.isEmpty ? nil : meta.creatorName
+            } else {
+                name = sonicoveLocalized("网易云歌单 \(id)", "NetEase Playlist \(id)")
+            }
+            sourceLabel = "网易云音乐"
             requested = songs.count
         } else {
             let parsed: (title: String?, entries: [PlaylistImportEntry])
@@ -120,7 +131,12 @@ final class PlaylistLinkImporter: ObservableObject {
         guard !uniqueSongs.isEmpty else { throw PlaylistImportError.emptyPlaylist }
 
         progress(sonicoveLocalized("正在写入本地歌单…", "Saving to local playlists…"))
-        let playlist = LocalLibraryStore.shared.createPlaylist(name: name)
+        let playlist = LocalLibraryStore.shared.createPlaylist(
+            name: name,
+            coverURL: coverURL ?? uniqueSongs.first?.coverURL,
+            sourceLabel: sourceLabel,
+            creatorName: creatorName
+        )
         let added = LocalLibraryStore.shared.addSongs(uniqueSongs, to: playlist.id)
 
         return PlaylistImportSummary(
