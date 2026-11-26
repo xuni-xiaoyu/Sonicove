@@ -289,32 +289,32 @@ struct PlaylistImportSheet: View {
                             .foregroundStyle(Color.sonicoveComment)
                             .padding(.leading, 4)
 
-                        ZStack(alignment: .topLeading) {
-                            if input.isEmpty {
-                                Text(sonicoveLocalized(
-                                    "粘贴网易云歌单链接，也可粘贴其他平台导出的歌单 JSON。歌单只保存到本机，不会修改原音乐软件。",
-                                    "Paste a NetEase playlist link or a playlist JSON. Playlists are saved on this device only."
-                                ))
-                                .font(SonicoveFont.appFont(14))
-                                .foregroundStyle(Color.sonicoveComment.opacity(0.85))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 14)
-                                .allowsHitTesting(false)
+                        TextEditor(text: $input)
+                            .font(SonicoveFont.appFont(14))
+                            .foregroundStyle(Color.sonicoveLabel)
+                            .sonicoveScrollContentBackgroundHidden()
+                            .padding(10)
+                            .frame(minHeight: 210, alignment: .topLeading)
+                            .background {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(Color.sonicoveLabel.opacity(0.06))
                             }
-                            TextEditor(text: $input)
-                                .font(SonicoveFont.appFont(14))
-                                .foregroundStyle(Color.sonicoveLabel)
-                                .sonicoveScrollContentBackgroundHidden()
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 6)
-                                .frame(minHeight: 210)
-                                .autocapitalization(.none)
-                                .disableAutocorrection(true)
-                        }
-                        .background {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(Color.sonicoveLabel.opacity(0.06))
-                        }
+                            .overlay(alignment: .topLeading) {
+                                if input.isEmpty {
+                                    Text(sonicoveLocalized(
+                                        "粘贴网易云歌单链接，也可粘贴其他平台导出的歌单 JSON。歌单只保存到本机，不会修改原音乐软件。",
+                                        "Paste a NetEase playlist link or a playlist JSON. Playlists are saved on this device only."
+                                    ))
+                                    .font(SonicoveFont.appFont(14))
+                                    .foregroundStyle(Color.sonicoveComment.opacity(0.85))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 18)
+                                    .allowsHitTesting(false)
+                                }
+                            }
+                            .autocapitalization(.none)
+                            .disableAutocorrection(true)
 
                         // 选择文件 + 开始导入
                         VStack(spacing: 0) {

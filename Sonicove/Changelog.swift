@@ -75,6 +75,18 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.41",
+            version: "1.7.41",
+            title: "导入歌单输入框修复",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [],
+            fixes: [
+                "修复导入歌单「粘贴歌单」输入框：占位提示错位、输入区域背景露白、光标与文字位置不一致"
+            ]
+        ),
+        VersionLog(
             id: "1.7.40",
             version: "1.7.40",
             title: "下拉刷新与发现页稳定性",
