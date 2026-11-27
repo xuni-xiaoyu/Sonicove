@@ -75,6 +75,19 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.49",
+            version: "1.7.49",
+            title: "预置音源：汽水音乐一键导入",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "自定义音源页新增「预置音源」：汽水音乐一键导入（复制 LX 源地址后点一下即可，自动补名字）",
+                "剪贴板里是 JSON 也能直接导入"
+            ],
+            fixes: []
+        ),
+        VersionLog(
             id: "1.7.48",
             version: "1.7.48",
             title: "歌手主页改版与刷新轮换",
