@@ -156,6 +156,12 @@ struct QishuiHomeView: View {
     @ObservedObject private var sources = UnblockSourceStore.shared
 
     @State private var input = ""
+    @State private var genre: QishuiGenre = QishuiCatalog.defaultGenre
+    @State private var feedRound = 0
+    @State private var feedSongs: [Song] = []
+    @State private var feedLoading = false
+    @State private var feedKeywords: [String] = []
+    @State private var feedTask: Task<Void, Never>?
     @State private var searchText = ""
     @State private var searching = false
     @State private var searchResults: [Song] = []
@@ -192,14 +198,20 @@ struct QishuiHomeView: View {
                 header
                 sourceCard
                 searchCard
-                importCard
+                catalogSection
                 clipsSection
+                importCard
                 footnote
             }
             .padding(.top, 4)
             .padding(.bottom, 160)
         }
         .sonicoveScrollIndicatorsHidden()
+        .onAppear {
+            if feedSongs.isEmpty && !feedLoading {
+                loadFeed()
+            }
+        }
         .sheet(isPresented: $showSourceSheet) {
             ThirdPartySourceManagerSheet()
                 .environmentObject(theme)
@@ -311,6 +323,157 @@ struct QishuiHomeView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.8)
+        }
+    }
+
+    // MARK: 分类推荐流
+
+    private var catalogSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(QishuiCatalog.genres) { item in
+                        genreChip(item)
+                    }
+                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 2)
+            }
+
+            HStack(alignment: .center, spacing: 8) {
+                Text("\(genre.name)推荐")
+                    .font(SonicoveFont.appFont(21, .bold))
+                    .foregroundStyle(Color.sonicoveLabel)
+                if feedLoading {
+                    ProgressView()
+                        .scaleEffect(0.7)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    SonicoveHaptics.tap()
+                    nextBatch()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("换一批")
+                            .font(SonicoveFont.appFont(13))
+                    }
+                    .foregroundStyle(Color.sonicoveAmber)
+                }
+                .buttonStyle(.plain)
+                .disabled(feedLoading && feedSongs.isEmpty)
+            }
+
+            if feedSongs.isEmpty {
+                if feedLoading {
+                    feedSkeleton
+                } else {
+                    feedEmpty
+                }
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(feedSongs.enumerated()), id: \.offset) { index, song in
+                        SongCell(
+                            song: song,
+                            playbackContext: feedSongs,
+                            playbackIndex: index
+                        )
+                        if index < feedSongs.count - 1 {
+                            Divider()
+                                .opacity(0.3)
+                                .padding(.leading, 58)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+                .background {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color.primary.opacity(0.04))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.8)
+                }
+            }
+
+            if !feedKeywords.isEmpty, !feedSongs.isEmpty {
+                Text("本批关键词：" + feedKeywords.joined(separator: " · "))
+                    .font(SonicoveFont.appFont(11))
+                    .foregroundStyle(Color.sonicoveComment)
+            }
+        }
+    }
+
+    private func genreChip(_ item: QishuiGenre) -> some View {
+        let selected = item.id == genre.id
+        return Button {
+            SonicoveHaptics.select()
+            selectGenre(item)
+        } label: {
+            Text(item.name)
+                .font(SonicoveFont.appFont(13, selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.white : Color.sonicoveLabel)
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+                .background {
+                    if selected {
+                        Capsule().fill(brandGradient)
+                    } else {
+                        Capsule().fill(Color.primary.opacity(0.06))
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var feedSkeleton: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<5, id: \.self) { _ in
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.07))
+                        .frame(width: 46, height: 46)
+                    VStack(alignment: .leading, spacing: 7) {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.primary.opacity(0.08))
+                            .frame(width: 150, height: 12)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.primary.opacity(0.05))
+                            .frame(width: 90, height: 10)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+            }
+        }
+        .padding(.vertical, 4)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.primary.opacity(0.03))
+        }
+    }
+
+    private var feedEmpty: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .font(.system(size: 24, weight: .light))
+                .foregroundStyle(Color.sonicoveComment)
+            Text(qishuiSources.isEmpty ? "先导入汽水音源" : "这批没拉到内容")
+                .font(SonicoveFont.appFont(14, .semibold))
+                .foregroundStyle(Color.sonicoveLabel)
+            Text(qishuiSources.isEmpty
+                 ? "上面的音源卡片里一键启用「非常刀」即可"
+                 : "点右上角「换一批」，或换个分类试试")
+                .font(SonicoveFont.appFont(12))
+                .foregroundStyle(Color.sonicoveComment)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.primary.opacity(0.03))
         }
     }
 
@@ -693,6 +856,66 @@ struct QishuiHomeView: View {
     }
 
     // MARK: 搜索动作
+
+    private func selectGenre(_ item: QishuiGenre) {
+        guard item.id != genre.id else { return }
+        genre = item
+        feedRound = 0
+        loadFeed()
+    }
+
+    private func nextBatch() {
+        feedRound += 1
+        loadFeed()
+    }
+
+    /// 用一个分类的多组关键词并发拉取，合并去重成推荐流。
+    /// 汽水 search 一次最多 30 条且翻页无效，所以靠换关键词凑出更多曲目。
+    private func loadFeed() {
+        feedTask?.cancel()
+        guard let source = qishuiSources.first(where: { $0.enabled }) ?? qishuiSources.first,
+              let script = source.script,
+              !script.isEmpty else {
+            feedSongs = []
+            feedKeywords = []
+            feedLoading = false
+            return
+        }
+        let keywords = QishuiCatalog.keywordWindow(for: genre, round: feedRound)
+        guard !keywords.isEmpty else { return }
+        feedKeywords = keywords
+        feedSongs = []
+        feedLoading = true
+        feedTask = Task {
+            var seen = Set<String>()
+            var collected: [Song] = []
+            for keyword in keywords {
+                if Task.isCancelled { return }
+                let rows = await LXScriptSourceRunner.shared.search(
+                    source: source,
+                    script: script,
+                    platform: "qs",
+                    keyword: keyword,
+                    limit: 30
+                )
+                for row in rows {
+                    guard let song = Self.song(from: row) else { continue }
+                    let key = song.thirdPartySongID ?? song.identityKey
+                    if seen.insert(key).inserted {
+                        collected.append(song)
+                    }
+                }
+                // 渐进式出结果：每拉完一组就刷新一次，不用等全部结束
+                let snapshot = collected
+                await MainActor.run {
+                    self.feedSongs = snapshot
+                }
+            }
+            await MainActor.run {
+                self.feedLoading = false
+            }
+        }
+    }
 
     private func runSearch() {
         let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
