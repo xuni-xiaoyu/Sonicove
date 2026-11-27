@@ -43,6 +43,8 @@ struct ArtistHomeSheet: View {
     @State private var searchText = ""
     @State private var selectedAlbum: Album?
     @State private var loadTask: Task<Void, Never>?
+    @State private var showDownload = false
+    @ObservedObject private var artistFavorites = ArtistFavoritesStore.shared
 
     private var cacheKey: String {
         let identity = artistID?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -80,62 +82,148 @@ struct ArtistHomeSheet: View {
 
     @ViewBuilder
     private var artistPage: some View {
-        ZStack {
-            // 歌手页沿用主页壁纸，不受“同步到全部页面”开关影响。
-            GlassBackdrop(customColor: theme.customBackground, homeMode: true)
-            Group {
-                if loading {
-                    artistLoadingState
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load() }
-                    }
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            artistHeader
-                            hotSongsSection
-                            albumsSection
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                // 歌手页沿用主页壁纸，不受“同步到全部页面”开关影响。
+                GlassBackdrop(customColor: theme.customBackground, homeMode: true)
+
+                Group {
+                    if loading {
+                        artistLoadingState
+                    } else if let errorMessage {
+                        ErrorStateView(message: errorMessage) {
+                            Task { await load() }
                         }
-                        .padding(.top, 6)
-                        .padding(.bottom, 16)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                artistHeader
+                                actionRow
+                                searchField
+                                hotSongsSection
+                                albumsSection
+                            }
+                            .padding(.top, geo.safeAreaInsets.top + 56)
+                            .padding(.bottom, 170)
+                        }
+                        .sonicoveScrollIndicatorsHidden()
                     }
-                    .sonicoveScrollIndicatorsHidden()
                 }
+
+                // 返回圆钮（参考图：左上角独立圆钮）
+                BackCircleButton()
+                    .padding(.leading, 16)
+                    .padding(.top, geo.safeAreaInsets.top + 4)
             }
+            .ignoresSafeArea(edges: .top)
         }
-        .navigationTitle("歌手主页")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: sonicoveLocalized("搜索歌手歌曲", "Search artist songs")
-        )
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("完成") { dismiss() }
-            }
-        }
+        .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
     }
 
+    /// 头像 + 名字 + 首数/专辑数
     private var artistHeader: some View {
-        HStack(spacing: 14) {
-            SonicoveAvatarView(remoteURL: artist?.coverURL, size: 72)
-            .background(Color.sonicoveGlassFill, in: Circle())
+        HStack(alignment: .center, spacing: 16) {
+            SonicoveAvatarView(remoteURL: artist?.coverURL, size: 108)
+                .background(Color.sonicoveGlassFill, in: Circle())
+                .clipShape(Circle())
+                .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(artist?.name ?? artistName)
-                    .font(SonicoveFont.appFont(20, .bold))
+                    .font(SonicoveFont.appFont(26, .bold))
                     .foregroundStyle(Color.sonicoveLabel)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .truncationMode(.tail)
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                Text(sonicoveLocalized("热门歌曲 \(hotSongs.count) 首 · 专辑 \(albums.count) 张", "Popular songs: \(hotSongs.count) · Albums: \(albums.count)"))
-                    .font(SonicoveFont.appFont(12))
-                    .foregroundStyle(Color.sonicoveComment)
+                Text(sonicoveLocalized(
+                    "\(hotSongs.count) 首歌曲 · \(albums.count) 张专辑",
+                    "\(hotSongs.count) songs · \(albums.count) albums"
+                ))
+                .font(SonicoveFont.appFont(13))
+                .foregroundStyle(Color.sonicoveComment)
+                .lineLimit(1)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 16)
+    }
+
+    /// 红色「播放热门」+ 心形收藏歌手
+    private var actionRow: some View {
+        HStack(spacing: 12) {
+            Button {
+                SonicoveHaptics.tap()
+                guard !displayedHotSongs.isEmpty else { return }
+                player.play(songs: displayedHotSongs, startAt: 0)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 16, weight: .bold))
+                    Text(sonicoveLocalized("播放热门", "Play top songs"))
+                        .font(SonicoveFont.appFont(17, .bold))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .background(Capsule().fill(Color.sonicoveAmber))
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.97))
+            .disabled(displayedHotSongs.isEmpty)
+
+            Button {
+                let nowFavorite = ArtistFavoritesStore.shared.toggle(
+                    name: artist?.name ?? artistName,
+                    source: artistSource,
+                    id: artist?.id ?? artistID
+                )
+                ToastCenter.shared.show(nowFavorite
+                    ? sonicoveLocalized("已收藏歌手", "Artist saved")
+                    : sonicoveLocalized("已取消收藏", "Removed"))
+            } label: {
+                Image(systemName: isArtistFavorite ? "heart.fill" : "heart")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(isArtistFavorite ? Color.sonicoveAmber : Color.sonicoveLabel)
+                    .frame(width: 52, height: 52)
+                    .background { SonicoveGlass(shape: Circle(), forceLiquid: true) }
+                    .contentShape(Circle())
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.94))
+            .accessibilityLabel(isArtistFavorite ? "取消收藏歌手" : "收藏歌手")
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var isArtistFavorite: Bool {
+        ArtistFavoritesStore.shared.isFavorite(
+            name: artist?.name ?? artistName,
+            source: artistSource,
+            id: artist?.id ?? artistID
+        )
+    }
+
+    /// 返回按钮下面的搜索框（图一要求保留「搜索歌手歌曲」）
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.sonicoveComment)
+            TextField(sonicoveLocalized("搜索歌手歌曲", "Search artist songs"), text: $searchText)
+                .font(SonicoveFont.appFont(14))
+                .autocorrectionDisabled()
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.sonicoveComment)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 42)
+        .background { Capsule().fill(Color.sonicoveLabel.opacity(0.06)) }
         .padding(.horizontal, 16)
     }
 
@@ -176,28 +264,39 @@ struct ArtistHomeSheet: View {
     }
 
     private var hotSongsSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("热门歌曲")
-                .font(SonicoveFont.appFont(17, .bold))
+        VStack(alignment: .leading, spacing: 10) {
+            Text(sonicoveLocalized("热门单曲", "Top songs"))
+                .font(SonicoveFont.appFont(20, .bold))
                 .foregroundStyle(Color.sonicoveLabel)
                 .padding(.horizontal, 16)
-            if !hotSongs.isEmpty {
-                HStack(spacing: 12) {
-                    GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                        SonicoveHaptics.tap()
-                        player.play(songs: displayedHotSongs, startAt: 0)
+
+            HStack(spacing: 8) {
+                Text(sonicoveLocalized("\(displayedHotSongs.count) 首歌曲", "\(displayedHotSongs.count) songs"))
+                    .font(SonicoveFont.appFont(13, .medium))
+                    .foregroundStyle(Color.sonicoveComment)
+                Spacer(minLength: 8)
+                Button {
+                    SonicoveHaptics.tap()
+                    showDownload = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(sonicoveLocalized("批量下载", "Download all"))
+                            .font(SonicoveFont.appFont(13, .semibold))
                     }
-                    GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                        SonicoveHaptics.tap()
-                        player.play(songs: displayedHotSongs.shuffled(), startAt: 0)
-                    }
-                    SonicoveDownloadButton(songs: playlistSongsForDownload)
+                    .foregroundStyle(Color.sonicoveAmber)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Color.sonicoveAmber.opacity(0.14)))
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 2)
+                .buttonStyle(GlassPressButtonStyle(scale: 0.96))
+                .disabled(displayedHotSongs.isEmpty)
             }
+            .padding(.horizontal, 16)
+
             if hotSongs.isEmpty {
-                Text("暂无歌曲")
+                Text(sonicoveLocalized("暂无歌曲", "No songs yet"))
                     .font(SonicoveFont.appFont(13))
                     .foregroundStyle(Color.sonicoveComment)
                     .padding(.horizontal, 16)
@@ -209,32 +308,34 @@ struct ArtistHomeSheet: View {
                             player.play(songs: displayedHotSongs, startAt: index)
                         } label: {
                             HStack(spacing: 12) {
-                                Text("\(index + 1)")
-                                    .font(SonicoveFont.appFont(13, .semibold, .rounded))
-                                    .foregroundStyle(index < 3 ? Color.sonicoveAmber : Color.sonicoveComment)
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                                    .frame(width: 32, alignment: .trailing)
-                                CoverImage(url: song.coverURL, song: song, size: 40, cornerRadius: 8)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(song.name)
-                                        .font(SonicoveFont.appFont(14, .medium))
-                                        .foregroundStyle(Color.sonicoveLabel)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                                    Text(song.album)
-                                        .font(SonicoveFont.appFont(11))
+                                CoverImage(url: song.coverURL, song: song, size: 48, cornerRadius: 8)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(song.name)
+                                            .font(SonicoveFont.appFont(15, .semibold))
+                                            .foregroundStyle(Color.sonicoveLabel)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                        if song.isVIP {
+                                            Text("VIP")
+                                                .font(SonicoveFont.appFont(9, .bold))
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1.5)
+                                                .background(Capsule().fill(Color(red: 0.93, green: 0.25, blue: 0.22)))
+                                        }
+                                    }
+                                    Text(song.artists.isEmpty ? song.album : song.artists)
+                                        .font(SonicoveFont.appFont(12))
                                         .foregroundStyle(Color.sonicoveComment)
                                         .lineLimit(1)
-                                        .truncationMode(.tail)
-                                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                                 }
                                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                                Spacer(minLength: 0)
+                                Text(song.formattedDuration)
+                                    .font(SonicoveFont.appFont(11))
+                                    .foregroundStyle(Color.sonicoveComment)
                             }
-                            .padding(.vertical, 6)
+                            .padding(.vertical, 7)
                             .padding(.horizontal, 16)
                             .contentShape(Rectangle())
                         }
@@ -252,6 +353,9 @@ struct ArtistHomeSheet: View {
                             }
                         }
                     }
+                }
+                .sheet(isPresented: $showDownload) {
+                    DownloadSheet(songs: displayedHotSongs, title: artist?.name ?? artistName)
                 }
             }
         }

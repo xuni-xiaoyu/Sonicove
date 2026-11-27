@@ -2023,9 +2023,16 @@ struct DiscoverView: View {
         }
 
         do {
+            // 记录刷新前的推荐歌曲，用来判断这次刷新是否真的换了内容
+            let previousKeys = dailySongs.map(\.identityKey)
             let snapshot = try await fetchSnapshot(for: requestedSource, neteaseCat: requestedCat)
             guard !Task.isCancelled, activeLoadToken == loadToken, requestedSource == source else { return }
             apply(snapshot)
+            if force, !previousKeys.isEmpty,
+               previousKeys == dailySongs.map(\.identityKey) {
+                // 平台当天返回同一批歌：换一批热门/新歌，保证刷新能看到变化
+                await rotateRecommendations(platform: requestedSource)
+            }
             if cacheable, !snapshot.isEmpty {
                 cache.save(snapshot, for: requestedSource)
             }
@@ -2155,6 +2162,29 @@ struct DiscoverView: View {
         } catch {
             // 分类拉取失败：保留现有歌单，不打断用户
         }
+    }
+
+    /// 刷新时内容没变：按轮次换关键词，重新取一批推荐歌曲
+    @MainActor
+    private func rotateRecommendations(platform: SearchProvider) async {
+        let keywords = ["热歌", "新歌", "华语", "抖音热歌", "粤语", "欧美"]
+        let keyword = keywords[homeReloadToken % keywords.count]
+        let songs: [Song]
+        switch platform {
+        case .netease:
+            songs = (try? await NetEaseAPI.shared.search(keyword: keyword, limit: 30)) ?? []
+        case .qq:
+            songs = (try? await QQMusicAPI.shared.searchSongs(keyword: keyword, limit: 30)) ?? []
+        case .kugou:
+            songs = (try? await KugouMusicAPI.shared.searchSongs(keyword: keyword, limit: 30)) ?? []
+        case .kuwo:
+            songs = (try? await AdditionalCatalogSearchAPI.searchKuwo(keyword: keyword, limit: 30)) ?? []
+        case .migu:
+            songs = (try? await AdditionalCatalogSearchAPI.searchMigu(keyword: keyword, limit: 30)) ?? []
+        }
+        guard !songs.isEmpty, platform == source else { return }
+        dailySongs = songs
+        SonicoveLogger.shared.log("首页推荐刷新无变化，已切换关键词：\(keyword) 数量=\(songs.count)", level: .info)
     }
 
     /// 网易云首页推荐：优先每日推荐，未登录/失败时回落到热门搜索，避免首页空着反复加载

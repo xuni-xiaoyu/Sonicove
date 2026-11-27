@@ -218,25 +218,32 @@ enum AdditionalCatalogSearchAPI {
     /// 打开后仍走 playlistSongs 拉取真实曲目。
     static func chartPlaylists(source: SongSource) async -> [Playlist] {
         guard source == .kuwo || source == .migu else { return [] }
-        let keywords = ["热歌榜", "飙升榜", "新歌榜", "华语榜"]
+        // 多关键词、每个关键词多取几条，凑够 10 个左右的榜单入口
+        let keywords = [
+            "热歌榜", "飙升榜", "新歌榜", "华语榜",
+            "欧美榜", "粤语榜", "民谣榜", "说唱榜",
+            "电子榜", "古风榜", "摇滚榜", "日语榜"
+        ]
         var result: [Playlist] = []
         var seen = Set<Int>()
         for keyword in keywords {
             let lists: [Playlist]
             switch source {
             case .kuwo:
-                lists = (try? await searchKuwoPlaylists(keyword: keyword, limit: 8)) ?? []
+                lists = (try? await searchKuwoPlaylists(keyword: keyword, limit: 10)) ?? []
             case .migu:
-                lists = (try? await searchMiguPlaylists(keyword: keyword, limit: 8)) ?? []
+                lists = (try? await searchMiguPlaylists(keyword: keyword, limit: 10)) ?? []
             default:
                 return result
             }
-            if let best = lists.first(where: {
+            let matches = lists.filter {
                 $0.name.contains("榜") && $0.trackCount > 5 && !seen.contains($0.id)
-            }) {
-                seen.insert(best.id)
-                result.append(best)
             }
+            for item in matches.prefix(1) {
+                seen.insert(item.id)
+                result.append(item)
+            }
+            if result.count >= 10 { break }
         }
         return result
     }

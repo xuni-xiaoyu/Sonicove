@@ -694,21 +694,40 @@ struct PlaylistSquareView: View {
                 hasMore = page.hasMore
                 nextOffset = page.nextOffset
             case .qq:
-                loadedPlaylists = category.id == PlaylistSquareCategory.all.id
-                    ? try await QQMusicAPI.shared.hotPlaylists(limit: 18)
-                    : try await QQMusicAPI.shared.playlists(categoryID: category.remoteID ?? 10000000, limit: 30)
+                if category.id == PlaylistSquareCategory.all.id {
+                    // 刷新时换关键词，避免每次都返回同一批热歌歌单
+                    let keyword = refreshKeyword(category: category, force: force)
+                    if let keyword,
+                       let searched = try? await QQMusicAPI.shared.searchPlaylists(keyword: keyword, limit: 30),
+                       !searched.isEmpty {
+                        loadedPlaylists = searched
+                    } else {
+                        loadedPlaylists = try await QQMusicAPI.shared.hotPlaylists(limit: 18)
+                    }
+                } else {
+                    loadedPlaylists = try await QQMusicAPI.shared.playlists(categoryID: category.remoteID ?? 10000000, limit: 30)
+                }
             case .kugou:
-                loadedPlaylists = category.id == PlaylistSquareCategory.all.id
-                    ? try await KugouMusicAPI.shared.recommendPlaylists(limit: 12)
-                    : try await KugouMusicAPI.shared.playlists(categoryID: category.remoteID ?? 0, limit: 30)
+                if category.id == PlaylistSquareCategory.all.id {
+                    let keyword = refreshKeyword(category: category, force: force)
+                    if let keyword,
+                       let searched = try? await AdditionalCatalogSearchAPI.searchKugouPlaylists(keyword: keyword, limit: 30),
+                       !searched.isEmpty {
+                        loadedPlaylists = searched
+                    } else {
+                        loadedPlaylists = try await KugouMusicAPI.shared.recommendPlaylists(limit: 12)
+                    }
+                } else {
+                    loadedPlaylists = try await KugouMusicAPI.shared.playlists(categoryID: category.remoteID ?? 0, limit: 30)
+                }
             case .kuwo:
                 loadedPlaylists = try await AdditionalCatalogSearchAPI.searchKuwoPlaylists(
-                    keyword: category.name == "全部" ? "热门" : category.name,
+                    keyword: refreshKeyword(category: category, force: force) ?? (category.name == "全部" ? "热门" : category.name),
                     limit: 30
                 )
             case .migu:
                 loadedPlaylists = try await AdditionalCatalogSearchAPI.searchMiguPlaylists(
-                    keyword: category.name == "全部" ? "热门" : category.name,
+                    keyword: refreshKeyword(category: category, force: force) ?? (category.name == "全部" ? "热门" : category.name),
                     limit: 30
                 )
             }
@@ -761,6 +780,13 @@ struct PlaylistSquareView: View {
 
     private var selectedCategoryInfo: PlaylistSquareCategory {
         categories.first(where: { $0.id == selectedCategory }) ?? .all
+    }
+
+    /// 刷新时轮换的搜索关键词（让各平台的「全部」分类每次都能换一批内容）
+    private func refreshKeyword(category: PlaylistSquareCategory, force: Bool) -> String? {
+        guard force, category.id == PlaylistSquareCategory.all.id else { return nil }
+        let keywords = ["热门", "新歌", "华语", "抖音热歌", "粤语", "欧美", "民谣"]
+        return keywords[refreshRound % keywords.count]
     }
 
     /// 下拉刷新时按轮次取下一批歌单；普通进入仍是第一页
