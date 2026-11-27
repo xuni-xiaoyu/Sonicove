@@ -384,6 +384,19 @@ struct LibraryView: View {
     /// 导航栏右上角的两颗圆钮：导入歌单 / 新建歌单（参考视频，合并在一颗胶囊里）
     private var libraryToolbarButtons: some View {
         HStack(spacing: 0) {
+            // 同步平台歌单（本地音乐库里的同步面板）
+            Button {
+                SonicoveHaptics.tap()
+                NotificationCenter.default.post(name: .sonicoveRequestPlatformSync, object: nil)
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 52, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("同步平台歌单")
+
             Button {
                 SonicoveHaptics.tap()
                 showLocalImport = true

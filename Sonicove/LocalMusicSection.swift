@@ -254,6 +254,10 @@ struct LocalMusicSection: View {
                 .environmentObject(theme)
                 .environmentObject(player)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .sonicoveRequestPlatformSync)) { _ in
+            SonicoveHaptics.tap()
+            showSyncPicker = true
+        }
         .sheet(isPresented: $showSyncPicker) {
             SyncPlatformPicker(
                 selectedTargets: $selectedSyncTargets,

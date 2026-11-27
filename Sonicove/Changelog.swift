@@ -75,6 +75,24 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.47",
+            version: "1.7.47",
+            title: "同步入口、交流群与稳定性修复",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "歌单页右上角新增「同步平台歌单」按钮（导入左侧）",
+                "「我的」最近播放上方新增「交流群」，可打开 Telegram 群 t.me/Sonicove8 或复制链接",
+                "强制 120Hz 现在可以真正关闭，并会记住你的选择",
+                "更新检查的发布页链接也走 GitHub 加速"
+            ],
+            fixes: [
+                "修复批量下载点了没反应（任务状态残留导致按钮失效）",
+                "修复新系统（iOS 26/27）上音频会话配置失败导致无法播放：增加多级兜底"
+            ]
+        ),
+        VersionLog(
             id: "1.7.46",
             version: "1.7.46",
             title: "刷新入口兜底",

@@ -389,9 +389,19 @@ final class BatchDownloader: ObservableObject {
     private init() {}
 
     func start(songs: [Song], title: String, quality: SonicoveDownloadQuality) {
-        guard !isRunning else { return }
+        // 上一次任务如果被系统中断（后台/崩溃），isRunning 会残留为 true，这里做兜底清理
+        if isRunning {
+            if task == nil || task?.isCancelled == true {
+                isRunning = false
+            } else {
+                return
+            }
+        }
         let unique = Self.deduplicated(songs)
-        guard !unique.isEmpty else { return }
+        guard !unique.isEmpty else {
+            ToastCenter.shared.show(sonicoveLocalized("没有可下载的歌曲", "Nothing to download"))
+            return
+        }
         self.title = title
         total = unique.count
         finished = 0
@@ -404,6 +414,11 @@ final class BatchDownloader: ObservableObject {
 
         task = Task { [weak self] in
             guard let self else { return }
+            defer {
+                // 无论正常结束、取消还是抛错，都要把运行状态复位
+                self.isRunning = false
+                self.currentName = ""
+            }
             for song in unique {
                 if Task.isCancelled { break }
                 if self.isPaused {
@@ -720,10 +735,17 @@ struct DownloadSheet: View {
                 .padding(.horizontal, 20)
             }
             Button {
-                SonicoveHaptics.tap()
                 let chosen = selectedSongs
-                guard !chosen.isEmpty else { return }
+                guard !chosen.isEmpty else {
+                    ToastCenter.shared.show(sonicoveLocalized("请先选择要下载的歌曲", "Select songs first"))
+                    return
+                }
+                SonicoveHaptics.success()
                 batch.start(songs: chosen, title: title, quality: quality)
+                ToastCenter.shared.show(sonicoveLocalized(
+                    "开始下载 \(chosen.count) 首",
+                    "Downloading \(chosen.count) songs"
+                ))
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "arrow.down.circle.fill")
@@ -739,7 +761,8 @@ struct DownloadSheet: View {
                 }
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.97))
-            .disabled(selectedSongs.isEmpty || batch.isRunning)
+            // 只按「是否选了歌」禁用：即使上次任务状态残留，点一下也能恢复
+            .disabled(selectedSongs.isEmpty)
             .padding(.horizontal, 16)
             .padding(.bottom, 14)
         }

@@ -1938,22 +1938,44 @@ final class PlayerManager: NSObject, ObservableObject {
 
     @discardableResult
     static func applyAudioMixPreference(_ mixesWithOthers: Bool, activate: Bool = true) -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        let options: AVAudioSession.CategoryOptions = mixesWithOthers ? [.mixWithOthers] : []
+
+        // 1. 首选：带 RouteSharingPolicy（部分系统/设备上会拒绝，例如新的 iOS 版本）
         do {
-            let session = AVAudioSession.sharedInstance()
-            // 「与其他音频同时播放」开关：开启时 mixWithOthers，打开其他音频软件也能继续播放；关闭则自动暂停
-            let options: AVAudioSession.CategoryOptions = mixesWithOthers ? [.mixWithOthers] : []
             let policy: AVAudioSession.RouteSharingPolicy = mixesWithOthers ? .default : .longFormAudio
             try session.setCategory(.playback, mode: .default, policy: policy, options: options)
-            if activate {
-                try session.setActive(true)
-            }
+            if activate { try session.setActive(true) }
             if mixesWithOthers, !session.categoryOptions.contains(.mixWithOthers) {
-                return false
+                // 混播没生效就继续用兜底配置重试
+                throw NSError(domain: "SonicoveAudio", code: -2)
             }
             return true
         } catch {
-            return false
+            SonicoveLogger.shared.log(
+                "音频会话首选配置失败，转用兜底配置：\(error.localizedDescription)",
+                level: .warn
+            )
         }
+
+        // 2. 兜底：不带策略，只设 playback（兼容性最好）
+        do {
+            try session.setCategory(.playback, mode: .default, options: options)
+            if activate { try session.setActive(true) }
+            return true
+        } catch {
+            SonicoveLogger.shared.log(
+                "音频会话兜底配置失败：\(error.localizedDescription)",
+                level: .error
+            )
+        }
+
+        // 3. 最低要求：即使前面都失败，也确保是 playback 类别，能出声即可
+        if (try? session.setCategory(.playback)) != nil {
+            _ = try? session.setActive(true)
+            return true
+        }
+        return false
     }
 
     /// 延后初始化系统音频服务，降低自签安装后首次启动时的兼容性风险。

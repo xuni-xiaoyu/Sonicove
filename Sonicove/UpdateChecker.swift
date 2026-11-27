@@ -95,10 +95,11 @@ struct UpdateChecker {
             self.ipaURL = ipaURL
         }
 
-        /// 点了「立即更新」后打开的地址：优先加速的 IPA 直链，其次仓库发布页。
+        /// 点了「立即更新」后打开的地址：优先加速的 IPA 直链，其次加速后的发布页。
         var downloadURL: URL {
             if let ipaURL { return UpdateChecker.preferredDownloadURL(ipaURL) }
-            return htmlURL
+            // 没有 IPA 直链时，发布页也走加速镜像，避免直连打不开
+            return UpdateChecker.acceleratedURL(htmlURL) ?? htmlURL
         }
 
         /// 所有可用下载地址，按可用性排序

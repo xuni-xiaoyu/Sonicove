@@ -39,6 +39,7 @@ struct ProfileView: View {
     /// 下载管理面板
     @State private var showDownloadManager = false
     @State private var showSponsorship = false
+    @State private var showCommunityGroup = false
     // 账号音源与同步：各平台登录弹窗与退出确认
     @State private var showNeteaseLogin = false
     @State private var showQQLogin = false
@@ -254,6 +255,10 @@ struct ProfileView: View {
             WallpaperPhotoPicker(allowsMultiple: false) { data in
                 avatarStore.save(data: data)
             }
+        }
+        .sheet(isPresented: $showCommunityGroup) {
+            CommunityGroupSheet()
+                .environmentObject(theme)
         }
         .sheet(isPresented: $showSponsorship) {
             SponsorshipSheet()
@@ -524,6 +529,18 @@ struct ProfileView: View {
     /// 最近播放 + 下载管理：同一张卡片里上下两行，中间只有细分割线，没有任何间距
     private var recentAndDownloadsCard: some View {
         VStack(spacing: 0) {
+            profileEntryRow(
+                icon: "bubble.left.and.bubble.right.fill",
+                iconTint: Color(red: 0.14, green: 0.62, blue: 0.85),
+                title: sonicoveLocalized("交流群", "Community"),
+                trailingText: "t.me/Sonicove8"
+            ) {
+                showCommunityGroup = true
+            }
+            Rectangle()
+                .fill(Color.sonicoveLabel.opacity(0.08))
+                .frame(height: 1)
+                .padding(.leading, 64)
             profileEntryRow(
                 icon: "clock.fill",
                 iconTint: Color(red: 0.98, green: 0.60, blue: 0.18),

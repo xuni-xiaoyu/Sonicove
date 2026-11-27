@@ -12,9 +12,9 @@ final class HighRefreshKeeper {
 
     private init() {}
 
+    /// 只在从未设置过时给默认值（true），绝不覆盖用户手动关闭的选择
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [defaultsKey: true])
-        UserDefaults.standard.set(true, forKey: defaultsKey)
     }
 
     func configureFromDefaults() {
