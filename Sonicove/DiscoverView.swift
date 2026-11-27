@@ -87,9 +87,6 @@ struct DiscoverView: View {
         return saved
     }
     private var isNativeClean: Bool { SonicoveUIStyle(rawValue: uiStyleRaw) == .nativeClean }
-    /// 汽水音乐主页：它不在 SearchProvider 体系内（没有可搜索的公开目录），
-    /// 选中后由专属页面渲染，避免影响其它平台的 switch 分支。
-    private var isQishuiHome: Bool { homeSourceRaw == "qishui" }
 
     @State private var qqTopLists: [QQTopInfo] = []
     @State private var kugouTopLists: [KugouTopInfo] = []
@@ -164,9 +161,7 @@ struct DiscoverView: View {
                     ScrollViewReader { proxy in
                     VStack(alignment: .leading, spacing: isNativeClean ? 34 : 26) {
                         header
-                        if isQishuiHome {
-                            QishuiHomeView()
-                        } else if let errorMessage {
+                        if let errorMessage {
                             ErrorStateView(message: errorMessage) {
                                 Task { await load(force: true) }
                             }
@@ -225,10 +220,7 @@ struct DiscoverView: View {
                                 guard provider != source else { return }
                                 homeSourceRaw = provider.rawValue
                             },
-                            onDismiss: { closeHomePlatformMenu() },
-                            extraTitle: "汽水音乐",
-                            extraIsSelected: isQishuiHome,
-                            extraAction: { homeSourceRaw = "qishui" }
+                            onDismiss: { closeHomePlatformMenu() }
                         )
                         .padding(.leading, 16)
                         .padding(.top, 54)
@@ -471,7 +463,7 @@ struct DiscoverView: View {
                 showHomePlatformMenu.toggle()
             }
         } label: {
-            SonicovePlatformBadge(provider: source, isQishui: isQishuiHome)
+            SonicovePlatformBadge(provider: source)
         }
         .buttonStyle(GlassPressButtonStyle(scale: 0.92))
         .accessibilityLabel(sonicoveLocalized("切换平台", "Switch platform"))
@@ -1987,8 +1979,6 @@ struct DiscoverView: View {
     @MainActor
     private func load(force: Bool = false) async {
         guard !homeRenderingPaused else { return }
-        // 汽水音乐主页由专属页面渲染，不需要拉取其它平台的首页数据
-        guard !isQishuiHome else { return }
         let cache = DiscoverCache.shared
         let requestedSource = source
         // 网易云非「全部」分类的歌单不缓存（切换分类即重新拉取）

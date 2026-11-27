@@ -1,9 +1,9 @@
 import Foundation
 
 /// 预置第三方音源。
-/// - `feidao`：内置在 App 里的「非常刀」聚合 LX 脚本，声明了网易云 / QQ / 酷狗 / 酷我 / 咪咕 / 汽水音乐，
-///   汽水走 `api.qishui.com` 免费直链，是当前唯一能真正解析汽水歌曲的来源。
-/// - `qishui`：从剪贴板导入用户自备的汽水 LX 源地址（保留旧路径，不覆盖内置源）。
+/// - `feidao`：内置在 App 里的「非常刀」聚合 LX 脚本，覆盖网易云 / QQ / 酷狗 / 酷我 / 咪咕。
+///   它虽然声明了 qs，但直链请求缺少 `device_platform` 参数，汽水那条并不可靠；
+///   汽水已改为搜索页的独立平台 tab + 原生接口（QishuiAPI），不依赖这个脚本。
 struct ThirdPartySourcePreset: Identifiable, Hashable {
     let id: String
     let name: String
@@ -40,19 +40,11 @@ struct ThirdPartySourcePreset: Identifiable, Hashable {
             name: "非常刀（六平台聚合）",
             subtitle: "已内置在 App 内，点一下就启用：网易云 / QQ / 酷狗 / 酷我 / 咪咕 / 汽水音乐",
             icon: "drop.fill",
-            preferredName: "非常刀 · 汽水音乐",
+            preferredName: "非常刀 · 聚合音源",
             helpURL: "https://github.com/Mac-XK/KMusic",
             builtinScriptResource: "feidao",
             platforms: "网易云 · QQ · 酷狗 · 酷我 · 咪咕 · 汽水"
         ),
-        ThirdPartySourcePreset(
-            id: "qishui",
-            name: "汽水音乐（导入自己的 LX 源）",
-            subtitle: "把汽水音乐 LX 源地址复制到剪贴板，点这里一键导入",
-            icon: "arrow.down.circle",
-            preferredName: "汽水音乐",
-            helpURL: nil
-        )
     ]
 
     static func preset(id: String) -> ThirdPartySourcePreset? {

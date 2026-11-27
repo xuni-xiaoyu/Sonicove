@@ -71,6 +71,14 @@ enum UnblockService {
             ? sourceCandidates(for: songSource, includeFallbacks: fallbackEnabled)
             : [songSource]
 
+        // 汽水音乐走原生接口：第三方 LX 脚本的直链请求缺少 device_platform 参数，
+        // 会返回 1000062；原生请求能拿到 251kbps 档。
+        if thirdPartyPlatform == "qs", let trackID = thirdPartySongID, !trackID.isEmpty {
+            if let url = await QishuiAPI.shared.playURL(trackID: trackID) {
+                return Resolved(url: url, source: "汽水音乐", quality: .kb320)
+            }
+        }
+
         for candidate in candidatePlatforms {
             let sources = UnblockSourceStore.shared.sources
                 .filter { source in

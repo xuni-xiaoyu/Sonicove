@@ -75,6 +75,23 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.54",
+            version: "1.7.54",
+            title: "汽水音乐并入搜索页",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "汽水音乐成为搜索页的第 6 个平台 tab，与网易云 / QQ / 酷狗 / 酷我 / 咪咕 并列",
+                "汽水改走原生接口：搜索免签名直连，直链取最高 251kbps 档",
+                "移除首页的汽水独立主页，移除自定义音源里的汽水 LX 源预设",
+                "内置「非常刀」音源保留，覆盖其余五个平台"
+            ],
+            fixes: [
+                "第三方脚本的汽水直链缺少 device_platform 参数导致无法播放"
+            ]
+        ),
+        VersionLog(
             id: "1.7.53",
             version: "1.7.53",
             title: "汽水主页改版：分类与推荐流",
