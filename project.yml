@@ -18,11 +18,12 @@ targets:
       - Sonicove/en.lproj
       - Sonicove/zh-Hans.lproj
       - Sonicove/Resources/XProfile.html
+      - Sonicove/Resources/feidao.js
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sonicove.app
-        MARKETING_VERSION: "1.7.50"
-        CURRENT_PROJECT_VERSION: "56"
+        MARKETING_VERSION: "1.7.51"
+        CURRENT_PROJECT_VERSION: "57"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: Sonicove/Sonicove-Bridging-Header.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

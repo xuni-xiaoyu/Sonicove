@@ -157,11 +157,40 @@ final class UnblockSourceStore: ObservableObject {
         defaults.removeObject(forKey: "sonicove.useFreeAudioSource")
         defaults.removeObject(forKey: "sonicove.showThirdPartyKeys")
         save()
+        installBuiltinFeidaoIfNeeded()
     }
 
     private func save() {
         if let data = try? JSONEncoder().encode(sources) {
             defaults.set(data, forKey: presetsKey)
+        }
+    }
+
+    // MARK: 内置音源
+
+    /// 用户在音源列表里删掉内置源后不再自动装回。
+    private static let feidaoDismissedKey = "sonicove.builtin.feidao.dismissed"
+
+    /// 首次启动自动内置「非常刀」聚合音源（含汽水音乐）。
+    /// 只在用户没有主动删除过时安装，装好后 id 固定，重启不会重复。
+    private func installBuiltinFeidaoIfNeeded() {
+        guard !defaults.bool(forKey: Self.feidaoDismissedKey) else { return }
+        guard !sources.contains(where: { $0.id == ThirdPartySourcePreset.feidaoBuiltinID }) else { return }
+        guard let preset = ThirdPartySourcePreset.preset(id: "feidao"),
+              var builtin = preset.makeBuiltinSource() else { return }
+        builtin.id = ThirdPartySourcePreset.feidaoBuiltinID
+        builtin.enabled = true
+        sources.append(builtin)
+        save()
+    }
+
+    /// 是否有声明了汽水（qs）平台的内置/导入音源。
+    var hasQishuiCapability: Bool {
+        sources.contains { source in
+            guard source.enabled else { return false }
+            if source.name.contains("汽水") { return true }
+            guard let script = source.script else { return false }
+            return script.contains("'qs'") || script.contains("\"qs\"")
         }
     }
 
@@ -234,6 +263,9 @@ final class UnblockSourceStore: ObservableObject {
 
     @discardableResult
     func removeSource(id: String) -> Bool {
+        if id == ThirdPartySourcePreset.feidaoBuiltinID {
+            defaults.set(true, forKey: Self.feidaoDismissedKey)
+        }
         let originalCount = sources.count
         sources.removeAll { $0.id == id }
         save()

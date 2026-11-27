@@ -173,8 +173,13 @@ struct QishuiHomeView: View {
         )
     }
 
+    /// 覆盖汽水的音源：名字里带「汽水」，或在脚本里声明了 qs 平台（如内置的非常刀）。
     private var qishuiSources: [ThirdPartySource] {
-        sources.sources.filter { $0.name.contains("汽水") }
+        sources.sources.filter { source in
+            if source.name.contains("汽水") { return true }
+            guard let script = source.script else { return false }
+            return script.contains("'qs'") || script.contains("\"qs\"")
+        }
     }
 
     var body: some View {
@@ -248,7 +253,7 @@ struct QishuiHomeView: View {
             }
 
             if qishuiSources.isEmpty {
-                Text("汽水音乐没有公开接口，需要先导入一个汽水音乐 LX 音源，站内才能解析播放地址。")
+                Text("App 内置的「非常刀」音源已覆盖汽水，若被手动删除，可在自定义音源页一键装回。")
                     .font(SonicoveFont.appFont(12))
                     .foregroundStyle(Color.sonicoveComment)
                     .fixedSize(horizontal: false, vertical: true)

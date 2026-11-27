@@ -75,6 +75,21 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.51",
+            version: "1.7.51",
+            title: "内置音源：非常刀（含汽水）",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "内置「非常刀」聚合音源，首次启动自动装进自定义音源并启用",
+                "覆盖网易云 / QQ / 酷狗 / 酷我 / 咪咕 / 汽水音乐，汽水走官方免费直链",
+                "自定义音源页新增一键启用卡片，删掉后可点回来装回",
+                "汽水主页能识别声明了 qs 平台的音源"
+            ],
+            fixes: []
+        ),
+        VersionLog(
             id: "1.7.50",
             version: "1.7.50",
             title: "汽水音乐独立主页",

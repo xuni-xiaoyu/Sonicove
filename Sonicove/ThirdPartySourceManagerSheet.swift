@@ -326,8 +326,30 @@ struct ThirdPartySourceManagerSheet: View {
     /// 一键导入预置音源：优先剪贴板里的 LX 源地址
     @MainActor
     private func importPreset(_ preset: ThirdPartySourcePreset) async {
-        let clipboard = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         SonicoveHaptics.tap()
+
+        // 内置脚本：不需要剪贴板，点一下直接装进音源列表并启用
+        if preset.hasBuiltinScript {
+            guard var source = preset.makeBuiltinSource() else {
+                importStatus = sonicoveLocalized(
+                    "内置脚本读取失败，重装 App 后再试",
+                    "Built-in script unavailable"
+                )
+                return
+            }
+            source.id = ThirdPartySourcePreset.feidaoBuiltinID
+            source.enabled = true
+            importStatus = sonicoveLocalized("正在安装内置音源…", "Installing built-in source…")
+            store.upsert(source)
+            importStatus = sonicoveLocalized(
+                "已启用：\(source.name)（\(preset.platforms)）",
+                "Enabled: \(source.name)"
+            )
+            SonicoveHaptics.success()
+            return
+        }
+
+        let clipboard = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         if let url = URL(string: clipboard), let scheme = url.scheme?.lowercased(),
            scheme == "http" || scheme == "https" {
