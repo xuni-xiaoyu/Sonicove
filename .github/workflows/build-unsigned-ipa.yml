@@ -117,3 +117,62 @@ jobs:
           update_release_name: true
           update_release_assets: true
 
+      - name: Build Telegram message
+        if: success()
+        run: |
+          python3 - <<'PYEOF'
+          import re, html
+          ver = open('version.txt').read().strip()
+          build = open('build.txt').read().strip()
+          content = open('CHANGELOG.md', encoding='utf-8').read()
+          m = re.search(r'^##\s+' + re.escape(ver) + r'\s*$([\s\S]*?)(?=^##\s|\Z)', content, re.M)
+          body = m.group(1).strip() if m else ''
+          out = []
+          for ln in body.split('\n'):
+              t = ln.rstrip()
+              h = re.match(r'^#{2,6}\s*(.+)$', t)
+              if h:
+                  out.append('<b>' + html.escape(h.group(1).strip()) + '</b>')
+              elif t.startswith('- '):
+                  out.append('· ' + html.escape(t[2:]))
+              else:
+                  out.append(html.escape(t) if t else '')
+          body = '\n'.join(out).strip()
+          text = '🎵 <b>Sonicove %s</b> (build %s)\n\n%s\n\n📦 安装包见下方附件' % (
+              html.escape(ver), html.escape(build), body)
+          if len(text) > 3800:
+              text = text[:3800].rstrip() + '\n…'
+          open('tg_text.txt', 'w', encoding='utf-8').write(text)
+          print(text)
+          PYEOF
+
+      - name: Notify Telegram
+        # 与 Publish Release 同步：正常 push 构建成功后自动发；手动只构建时不打扰频道
+        if: success() && (github.event_name != 'workflow_dispatch' || github.event.inputs.publish_release == 'true')
+        continue-on-error: true
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          if [ -z "$TG_BOT_TOKEN" ] || [ -z "$TG_CHAT_ID" ]; then
+            echo "::notice::未配置 TG_BOT_TOKEN / TG_CHAT_ID，跳过 Telegram 通知"
+            exit 0
+          fi
+          echo "== 发送公告 =="
+          RESP=$(curl -sS -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${TG_CHAT_ID}" \
+            -d "parse_mode=HTML" \
+            -d "disable_web_page_preview=true" \
+            --data-urlencode "text@tg_text.txt")
+          echo "$RESP"
+          echo "$RESP" | grep -q '"ok":true' || { echo "::error::公告发送失败"; exit 1; }
+
+          echo "== 发送安装包 =="
+          RESP2=$(curl -sS -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${TG_CHAT_ID}" \
+            -F "document=@Sonicove-unsigned.ipa" \
+            -F "caption=Sonicove ${VERSION_LABEL} 安装包（未签名，需自备签名工具）")
+          echo "$RESP2"
+          echo "$RESP2" | grep -q '"ok":true' || { echo "::error::安装包发送失败"; exit 1; }
+          echo "::notice::Telegram 推送完成"
+
