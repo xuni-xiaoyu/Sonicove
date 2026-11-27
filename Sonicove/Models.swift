@@ -240,6 +240,10 @@ struct Song: Identifiable, Hashable, Codable {
     let miguLyricURL: URL?
     /// 付费/VIP 标记（网易云：0 免费、1 VIP、4 付费单曲；QQ：0 免费、非 0 付费）
     let fee: Int
+    /// 第三方音源平台代码（如汽水 "qs"）。非空时解析播放地址改用该平台，而不是 source 推导的平台。
+    let thirdPartyPlatform: String?
+    /// 第三方平台的原始曲目 id。汽水 item_id 可能超出 Int 范围，因此单独用字符串保存。
+    let thirdPartySongID: String?
 
     var formattedDuration: String {
         let total = max(0, Int(duration))
@@ -247,6 +251,7 @@ struct Song: Identifiable, Hashable, Codable {
     }
 
     var officialURL: URL? {
+        if thirdPartyPlatform != nil { return nil }
         switch source {
         case .netease:
             return URL(string: "https://music.163.com/#/song?id=\(id)")
@@ -267,6 +272,9 @@ struct Song: Identifiable, Hashable, Codable {
 
     /// 跨平台唯一标识（避免网易云与 QQ 音乐歌曲 id 撞车）
     var identityKey: String {
+        if let platform = thirdPartyPlatform, let raw = thirdPartySongID, !raw.isEmpty {
+            return "\(platform)-\(raw)"
+        }
         switch source {
         case .qq: return "qq-\(id)"
         case .kugou: return "kugou-\(id)"
@@ -292,7 +300,7 @@ struct Song: Identifiable, Hashable, Codable {
         }
     }
 
-    init(id: Int, name: String, artists: String, album: String, coverURL: URL?, duration: TimeInterval, source: SongSource = .netease, qqMid: String? = nil, qqMediaMid: String? = nil, kugouHash: String? = nil, kugouAlbumAudioId: String? = nil, kugouAlbumId: String? = nil, kugouQualityHashes: [String: String]? = nil, miguCopyrightId: String? = nil, miguLyricURL: URL? = nil, fee: Int = 0) {
+    init(id: Int, name: String, artists: String, album: String, coverURL: URL?, duration: TimeInterval, source: SongSource = .netease, qqMid: String? = nil, qqMediaMid: String? = nil, kugouHash: String? = nil, kugouAlbumAudioId: String? = nil, kugouAlbumId: String? = nil, kugouQualityHashes: [String: String]? = nil, miguCopyrightId: String? = nil, miguLyricURL: URL? = nil, fee: Int = 0, thirdPartyPlatform: String? = nil, thirdPartySongID: String? = nil) {
         self.id = id
         self.name = name
         self.artists = artists
@@ -309,6 +317,8 @@ struct Song: Identifiable, Hashable, Codable {
         self.miguCopyrightId = miguCopyrightId
         self.miguLyricURL = miguLyricURL
         self.fee = fee
+        self.thirdPartyPlatform = thirdPartyPlatform
+        self.thirdPartySongID = thirdPartySongID
     }
 
     init?(json: [String: Any]) {
@@ -341,9 +351,11 @@ struct Song: Identifiable, Hashable, Codable {
         miguCopyrightId = nil
         miguLyricURL = nil
         fee = json["fee"] as? Int ?? 0
+        thirdPartyPlatform = nil
+        thirdPartySongID = nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, artists, album, coverURL, duration, source, qqMid, qqMediaMid, kugouHash, kugouAlbumAudioId, kugouAlbumId, kugouQualityHashes, miguCopyrightId, miguLyricURL, fee }
+    private enum CodingKeys: String, CodingKey { case id, name, artists, album, coverURL, duration, source, qqMid, qqMediaMid, kugouHash, kugouAlbumAudioId, kugouAlbumId, kugouQualityHashes, miguCopyrightId, miguLyricURL, fee, thirdPartyPlatform, thirdPartySongID }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -363,6 +375,8 @@ struct Song: Identifiable, Hashable, Codable {
         miguCopyrightId = try c.decodeIfPresent(String.self, forKey: .miguCopyrightId)
         miguLyricURL = try c.decodeIfPresent(URL.self, forKey: .miguLyricURL)
         fee = try c.decodeIfPresent(Int.self, forKey: .fee) ?? 0
+        thirdPartyPlatform = try c.decodeIfPresent(String.self, forKey: .thirdPartyPlatform)
+        thirdPartySongID = try c.decodeIfPresent(String.self, forKey: .thirdPartySongID)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -383,6 +397,8 @@ struct Song: Identifiable, Hashable, Codable {
         try c.encodeIfPresent(miguCopyrightId, forKey: .miguCopyrightId)
         try c.encodeIfPresent(miguLyricURL, forKey: .miguLyricURL)
         try c.encode(fee, forKey: .fee)
+        try c.encodeIfPresent(thirdPartyPlatform, forKey: .thirdPartyPlatform)
+        try c.encodeIfPresent(thirdPartySongID, forKey: .thirdPartySongID)
     }
 }
 

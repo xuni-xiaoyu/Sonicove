@@ -119,7 +119,9 @@ final class SongDownloader {
                 neteaseID: song.id,
                 songSource: .netease,
                 quality: quality.thirdPartyQuality,
-                strict: false
+                strict: false,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             ) {
                 return SonicoveDownloadSource(url: resolved.url, quality: quality, sourceName: resolved.source)
             }
@@ -138,7 +140,9 @@ final class SongDownloader {
                 qqMid: song.qqMid,
                 qqMediaMid: song.qqMediaMid,
                 quality: quality.thirdPartyQuality,
-                strict: false
+                strict: false,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             ) {
                 return SonicoveDownloadSource(url: resolved.url, quality: quality, sourceName: resolved.source)
             }
@@ -156,7 +160,9 @@ final class SongDownloader {
                 songSource: .kugou,
                 kugouID: song.kugouHash,
                 quality: quality.thirdPartyQuality,
-                strict: false
+                strict: false,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             ) {
                 return SonicoveDownloadSource(url: resolved.url, quality: quality, sourceName: resolved.source)
             }
@@ -169,7 +175,9 @@ final class SongDownloader {
                 neteaseID: song.id,
                 songSource: song.source,
                 quality: quality.thirdPartyQuality,
-                strict: false
+                strict: false,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             ) {
                 return SonicoveDownloadSource(url: resolved.url, quality: quality, sourceName: resolved.source)
             }

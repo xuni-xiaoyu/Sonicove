@@ -75,6 +75,20 @@ enum ChangelogStore {
 
     static let logs: [VersionLog] = [
         VersionLog(
+            id: "1.7.52",
+            version: "1.7.52",
+            title: "汽水曲库真搜索",
+            notices: [
+                "本软件不提供音源，音乐版权归各平台所有，请支持正版。"
+            ],
+            features: [
+                "汽水主页新增「搜索汽水曲库」，直接搜汽水原始曲目并播放",
+                "播放与下载支持第三方平台专属曲目，跳过官方查询直接由音源解析",
+                "第三方曲目不再与同 id 的网易云歌曲混为一首"
+            ],
+            fixes: []
+        ),
+        VersionLog(
             id: "1.7.51",
             version: "1.7.51",
             title: "内置音源：非常刀（含汽水）",

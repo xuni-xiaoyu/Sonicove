@@ -156,6 +156,10 @@ struct QishuiHomeView: View {
     @ObservedObject private var sources = UnblockSourceStore.shared
 
     @State private var input = ""
+    @State private var searchText = ""
+    @State private var searching = false
+    @State private var searchResults: [Song] = []
+    @State private var searchMessage: String?
     @State private var showSourceSheet = false
     @State private var matchClip: QishuiClip?
     @State private var matchResults: [Song] = []
@@ -187,6 +191,7 @@ struct QishuiHomeView: View {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 sourceCard
+                searchCard
                 importCard
                 clipsSection
                 footnote
@@ -306,6 +311,114 @@ struct QishuiHomeView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.8)
+        }
+    }
+
+    // MARK: 搜索（真·汽水曲库）
+
+    private var searchCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("搜索汽水曲库")
+                .font(SonicoveFont.appFont(16, .semibold))
+                .foregroundStyle(Color.sonicoveLabel)
+
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.sonicoveComment)
+                    TextField("歌名 / 歌手", text: $searchText)
+                        .font(SonicoveFont.appFont(14))
+                        .foregroundStyle(Color.sonicoveLabel)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onSubmit { runSearch() }
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                            searchResults = []
+                            searchMessage = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Color.sonicoveComment)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                }
+
+                Button {
+                    runSearch()
+                } label: {
+                    Group {
+                        if searching {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                        } else {
+                            Text("搜索")
+                                .font(SonicoveFont.appFont(14, .semibold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .frame(width: 62, height: 44)
+                    .background {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                  ? AnyShapeStyle(Color.primary.opacity(0.12))
+                                  : AnyShapeStyle(brandGradient))
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(searching || searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if let searchMessage {
+                Text(searchMessage)
+                    .font(SonicoveFont.appFont(12))
+                    .foregroundStyle(Color.sonicoveComment)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !searchResults.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, song in
+                        SongCell(
+                            song: song,
+                            playbackContext: searchResults,
+                            playbackIndex: index
+                        )
+                        if song.id != searchResults.last?.id {
+                            Divider()
+                                .opacity(0.3)
+                                .padding(.leading, 58)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+                .background {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.primary.opacity(0.04))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.8)
+                }
+            }
+        }
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color.primary.opacity(0.04))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.9)
         }
     }
 
@@ -577,6 +690,91 @@ struct QishuiHomeView: View {
                 }
             }
         }
+    }
+
+    // MARK: 搜索动作
+
+    private func runSearch() {
+        let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return }
+        guard let source = qishuiSources.first(where: { $0.enabled }) ?? qishuiSources.first,
+              let script = source.script,
+              !script.isEmpty else {
+            searchMessage = "还没有可用的汽水音源，先在上面导入「非常刀」"
+            return
+        }
+        searching = true
+        searchMessage = nil
+        searchResults = []
+        Task {
+            let rows = await LXScriptSourceRunner.shared.search(
+                source: source,
+                script: script,
+                platform: "qs",
+                keyword: keyword,
+                limit: 30
+            )
+            let songs = rows.compactMap { Self.song(from: $0) }
+            await MainActor.run {
+                self.searchResults = songs
+                self.searching = false
+                if songs.isEmpty {
+                    self.searchMessage = "没搜到「\(keyword)」，换个关键词或直接用分享链接导入"
+                }
+            }
+        }
+    }
+
+    /// 把脚本 search 返回的一行转成可播放的 Song。
+    /// 汽水没有对应的 SongSource 枚举，因此用 .netease 占位，
+    /// 真正的平台与曲目 id 通过 thirdPartyPlatform / thirdPartySongID 传给解析层。
+    private static func song(from row: [String: Any]) -> Song? {
+        let name = (row["name"] as? String) ?? ""
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let rawID: String
+        if let value = row["id"] as? String {
+            rawID = value
+        } else if let value = row["id"] as? NSNumber {
+            rawID = value.stringValue
+        } else {
+            return nil
+        }
+        guard !rawID.isEmpty else { return nil }
+        let singer = (row["singer"] as? String) ?? ""
+        let album = (row["albumName"] as? String) ?? ""
+        let cover = (row["img"] as? String) ?? (row["pic"] as? String) ?? ""
+        let interval = (row["interval"] as? String) ?? ""
+        return Song(
+            id: stableSongID(rawID),
+            name: name,
+            artists: singer,
+            album: album,
+            coverURL: cover.isEmpty ? nil : URL(string: cover),
+            duration: seconds(from: interval),
+            source: .netease,
+            thirdPartyPlatform: "qs",
+            thirdPartySongID: rawID
+        )
+    }
+
+    /// 汽水 item_id 通常是 19 位数字，可能超出 Int 范围，溢出时用稳定哈希兜底。
+    private static func stableSongID(_ raw: String) -> Int {
+        if let value = Int(raw), value > 0 { return value }
+        var hash = 5381
+        for byte in raw.utf8 {
+            hash = ((hash << 5) &+ hash) &+ Int(byte)
+        }
+        if hash == 0 { return raw.count }
+        if hash == Int.min { return raw.count }
+        return abs(hash)
+    }
+
+    private static func seconds(from interval: String) -> TimeInterval {
+        let parts = interval.split(separator: ":")
+        guard parts.count >= 2,
+              let minutes = Int(parts[0]),
+              let secs = Int(parts[1]) else { return 0 }
+        return TimeInterval(minutes * 60 + secs)
     }
 
     // MARK: 动作

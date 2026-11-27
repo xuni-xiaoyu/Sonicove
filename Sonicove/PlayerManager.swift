@@ -887,6 +887,22 @@ final class PlayerManager: NSObject, ObservableObject {
     ) async -> (String?, UnblockService.Resolved?) {
         var urlString: String?
         var resolved: UnblockService.Resolved?
+        // 第三方平台专属曲目（如汽水 qs）：曲目 id 在网易云不存在，跳过官方查询直接第三方解析
+        if song.thirdPartyPlatform != nil {
+            if enableUnblock {
+                resolved = await UnblockService.resolve(
+                    name: song.name,
+                    artists: song.artists,
+                    neteaseID: song.id,
+                    songSource: .netease,
+                    quality: thirdPartyQuality,
+                    strict: strict,
+                    thirdPartyPlatform: song.thirdPartyPlatform,
+                    thirdPartySongID: song.thirdPartySongID
+                )
+            }
+            return (nil, resolved)
+        }
         let infos = try? await NetEaseAPI.shared.songURLInfo(ids: [song.id], level: quality.level)
         var info = infos?[song.id]
         if (info?.url == nil || info?.freeTrial == true), quality != .standard {
@@ -905,7 +921,9 @@ final class PlayerManager: NSObject, ObservableObject {
                 neteaseID: song.id,
                 songSource: .netease,
                 quality: thirdPartyQuality,
-                strict: strict
+                strict: strict,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             )
         }
         return (urlString, resolved)
@@ -933,7 +951,9 @@ final class PlayerManager: NSObject, ObservableObject {
             qqMediaMid: song.qqMediaMid,
             quality: thirdPartyQuality,
             strict: strict,
-            excludedHosts: excludedHosts
+            excludedHosts: excludedHosts,
+            thirdPartyPlatform: song.thirdPartyPlatform,
+            thirdPartySongID: song.thirdPartySongID
         )
         return (nil, resolved)
     }
@@ -953,7 +973,9 @@ final class PlayerManager: NSObject, ObservableObject {
                 neteaseID: 0,
                 songSource: .kugou,
                 kugouID: kugouID,
-                quality: thirdPartyQuality
+                quality: thirdPartyQuality,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             )
             if let resolved {
                 return resolved
@@ -973,7 +995,9 @@ final class PlayerManager: NSObject, ObservableObject {
                 neteaseID: matched.id,
                 songSource: .netease,
                 quality: thirdPartyQuality,
-                strict: strict
+                strict: strict,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             )
             return resolved
         }
@@ -1706,7 +1730,9 @@ final class PlayerManager: NSObject, ObservableObject {
                 songSource: .netease,
                 quality: quality,
                 strict: strict,
-                excludedHosts: excludedHosts
+                excludedHosts: excludedHosts,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             )
         case .qq:
             return await qqFallback(
@@ -1727,7 +1753,9 @@ final class PlayerManager: NSObject, ObservableObject {
                 songSource: .kugou,
                 kugouID: kugouID,
                 quality: quality,
-                excludedHosts: excludedHosts
+                excludedHosts: excludedHosts,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             )
         case .kuwo, .migu:
             return await UnblockService.resolve(
@@ -1737,7 +1765,9 @@ final class PlayerManager: NSObject, ObservableObject {
                 songSource: song.source,
                 quality: quality,
                 strict: strict,
-                excludedHosts: excludedHosts
+                excludedHosts: excludedHosts,
+                thirdPartyPlatform: song.thirdPartyPlatform,
+                thirdPartySongID: song.thirdPartySongID
             )
         }
     }

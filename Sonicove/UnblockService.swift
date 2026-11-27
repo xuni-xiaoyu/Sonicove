@@ -57,14 +57,19 @@ enum UnblockService {
         quality: ThirdPartyAudioQuality = NetworkAudioQuality.thirdPartyPreferred,
         strict: Bool = false,
         excludedHosts: Set<String> = [],
-        allowPlatformFallback: Bool? = nil
+        allowPlatformFallback: Bool? = nil,
+        thirdPartyPlatform: String? = nil,
+        thirdPartySongID: String? = nil
     ) async -> Resolved? {
         let hasSongIdentity = !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !artists.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard hasSongIdentity else { return nil }
         let fallbackEnabled = allowPlatformFallback
             ?? (UserDefaults.standard.object(forKey: "sonicove.enableSourcePlatformFallback") as? Bool ?? true)
-        let candidatePlatforms = sourceCandidates(for: songSource, includeFallbacks: fallbackEnabled)
+        // 指定了第三方平台（如汽水 qs）时只走该平台，避免被同名兜底带到别的平台
+        let candidatePlatforms: [SongSource] = thirdPartyPlatform == nil
+            ? sourceCandidates(for: songSource, includeFallbacks: fallbackEnabled)
+            : [songSource]
 
         for candidate in candidatePlatforms {
             let sources = UnblockSourceStore.shared.sources
@@ -104,7 +109,9 @@ enum UnblockService {
                 qqMediaMid: qqMediaMid,
                 kugouID: kugouID,
                 quality: quality,
-                excludedHosts: excludedHosts
+                excludedHosts: excludedHosts,
+                thirdPartyPlatform: thirdPartyPlatform,
+                thirdPartySongID: thirdPartySongID
             )
             if let resolved {
                 storeResolution(resolved, for: cacheKey)
@@ -249,7 +256,9 @@ enum UnblockService {
         qqMediaMid: String?,
         kugouID: String?,
         quality: ThirdPartyAudioQuality,
-        excludedHosts: Set<String>
+        excludedHosts: Set<String>,
+        thirdPartyPlatform: String? = nil,
+        thirdPartySongID: String? = nil
     ) async -> Resolved? {
         guard !sources.isEmpty else { return nil }
 
@@ -272,7 +281,9 @@ enum UnblockService {
                             qqMediaMid: qqMediaMid,
                             kugouID: kugouID,
                             preferredQuality: quality,
-                            excludedHosts: excludedHosts
+                            excludedHosts: excludedHosts,
+                            thirdPartyPlatform: thirdPartyPlatform,
+                            thirdPartySongID: thirdPartySongID
                         )
                     }
                     return await presetSourceRequest(
@@ -422,9 +433,29 @@ enum UnblockService {
         qqMediaMid: String?,
         kugouID: String?,
         preferredQuality: ThirdPartyAudioQuality,
-        excludedHosts: Set<String>
+        excludedHosts: Set<String>,
+        thirdPartyPlatform: String? = nil,
+        thirdPartySongID: String? = nil
     ) async -> Resolved? {
         guard let script = source.script?.trimmingCharacters(in: .whitespacesAndNewlines), !script.isEmpty else { return nil }
+        // 指定第三方平台时直接用它的曲目 id，不走本地平台的 id 推导
+        if let override = thirdPartySongID, !override.isEmpty {
+            return await runScriptSource(
+                source: source,
+                script: script,
+                songIDs: [override],
+                songSource: songSource,
+                qqMid: qqMid,
+                qqMediaMid: qqMediaMid,
+                kugouID: kugouID,
+                name: name,
+                artists: artists,
+                preferredQuality: preferredQuality,
+                excludedHosts: excludedHosts,
+                platformOverride: thirdPartyPlatform,
+                songIDOverride: override
+            )
+        }
         let songIDs: [String]
         switch songSource {
         case .netease where neteaseID > 0:
@@ -449,6 +480,39 @@ enum UnblockService {
             return nil
         }
 
+        return await runScriptSource(
+            source: source,
+            script: script,
+            songIDs: songIDs,
+            songSource: songSource,
+            qqMid: qqMid,
+            qqMediaMid: qqMediaMid,
+            kugouID: kugouID,
+            name: name,
+            artists: artists,
+            preferredQuality: preferredQuality,
+            excludedHosts: excludedHosts,
+            platformOverride: nil,
+            songIDOverride: nil
+        )
+    }
+
+    /// 依次用候选曲目 id 与音质调用第三方脚本；第三方平台覆盖时只试一次。
+    private static func runScriptSource(
+        source: ThirdPartySource,
+        script: String,
+        songIDs: [String],
+        songSource: SongSource,
+        qqMid: String?,
+        qqMediaMid: String?,
+        kugouID: String?,
+        name: String,
+        artists: String,
+        preferredQuality: ThirdPartyAudioQuality,
+        excludedHosts: Set<String>,
+        platformOverride: String?,
+        songIDOverride: String?
+    ) async -> Resolved? {
         let qualities = qualityCandidates(for: source, songSource: songSource, preferredQuality: preferredQuality)
         for songID in songIDs {
             for quality in qualities {
@@ -463,7 +527,9 @@ enum UnblockService {
                     name: name,
                     artists: artists,
                     quality: quality,
-                    excludedHosts: excludedHosts
+                    excludedHosts: excludedHosts,
+                    platformOverride: platformOverride,
+                    songIDOverride: songIDOverride
                 ) {
                     return resolved
                 }
