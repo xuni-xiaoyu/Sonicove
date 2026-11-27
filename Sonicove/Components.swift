@@ -1685,10 +1685,23 @@ struct SonicovePlatformBadge: View {
     var iconSize: CGFloat = 38
     /// true 时用玻璃圆底（主页 / 歌单页顶部），false 时不加底
     var showsGlass: Bool = true
+    /// 汽水音乐不在 SearchProvider 体系内，单独用品牌渐变 + 气泡图标
+    var isQishui: Bool = false
 
     var body: some View {
         ZStack {
-            if let imageName = provider.brandImageName {
+            if isQishui {
+                Circle()
+                    .fill(LinearGradient(
+                        colors: [Color(red: 0.35, green: 0.42, blue: 1.00),
+                                 Color(red: 0.69, green: 0.30, blue: 1.00)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing))
+                    .frame(width: iconSize + 2, height: iconSize + 2)
+                Image(systemName: "drop.fill")
+                    .font(.system(size: iconSize * 0.5, weight: .semibold))
+                    .foregroundStyle(Color.white)
+            } else if let imageName = provider.brandImageName {
                 Image(imageName)
                     .resizable()
                     .scaledToFill()
@@ -1730,6 +1743,10 @@ struct SonicovePlatformMenu: View {
     let current: SearchProvider
     var onSelect: (SearchProvider) -> Void
     var onDismiss: () -> Void
+    /// 额外入口：汽水音乐不在 SearchProvider 体系内，选中后进入专属主页。
+    var extraTitle: String? = nil
+    var extraIsSelected: Bool = false
+    var extraAction: (() -> Void)? = nil
 
     private let panelWidth: CGFloat = 208
 
@@ -1737,6 +1754,9 @@ struct SonicovePlatformMenu: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(providers) { provider in
                 row(provider)
+            }
+            if let extraTitle = extraTitle, let extraAction = extraAction {
+                extraRow(title: extraTitle, action: extraAction)
             }
         }
         .padding(.vertical, 8)
@@ -1769,6 +1789,45 @@ struct SonicovePlatformMenu: View {
                     .foregroundStyle(Color.sonicoveLabel)
                 Spacer(minLength: 12)
                 if isCurrent {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.sonicoveAmber)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 46)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 汽水音乐：图标用品牌渐变，选中态与普通平台一致。
+    private func extraRow(title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            SonicoveHaptics.select()
+            action()
+            onDismiss()
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: [Color(red: 0.35, green: 0.42, blue: 1.00),
+                                     Color(red: 0.69, green: 0.30, blue: 1.00)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing))
+                        .frame(width: 20, height: 20)
+                    Image(systemName: "drop.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 22, alignment: .center)
+
+                Text(title)
+                    .font(SonicoveFont.appFont(16))
+                    .foregroundStyle(Color.sonicoveLabel)
+                Spacer(minLength: 12)
+                if extraIsSelected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.sonicoveAmber)
