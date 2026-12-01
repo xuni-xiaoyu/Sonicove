@@ -34,6 +34,10 @@ struct CodaNowPlayingView: View {
     @State private var coverImage: UIImage?
     @State private var dominantColor: RGBColor?
     @State private var loadedCoverKey = ""
+    /// 歌词页控件是否自动收起（3 秒无操作）
+    @State private var controlsCollapsed = false
+    /// 每次用户操作递增，用来重置自动收起的计时
+    @State private var activityGeneration = 0
     @State private var lyricsScrollRevision = 0
     @State private var lyricsUserScrolling = false
     @State private var lyricsResumeTask: Task<Void, Never>?
