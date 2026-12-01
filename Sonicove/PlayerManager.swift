@@ -887,22 +887,6 @@ final class PlayerManager: NSObject, ObservableObject {
     ) async -> (String?, UnblockService.Resolved?) {
         var urlString: String?
         var resolved: UnblockService.Resolved?
-        // 第三方平台专属曲目（如汽水 qs）：曲目 id 在网易云不存在，跳过官方查询直接第三方解析
-        if song.thirdPartyPlatform != nil {
-            if enableUnblock {
-                resolved = await UnblockService.resolve(
-                    name: song.name,
-                    artists: song.artists,
-                    neteaseID: song.id,
-                    songSource: .netease,
-                    quality: thirdPartyQuality,
-                    strict: strict,
-                    thirdPartyPlatform: song.thirdPartyPlatform,
-                    thirdPartySongID: song.thirdPartySongID
-                )
-            }
-            return (nil, resolved)
-        }
         let infos = try? await NetEaseAPI.shared.songURLInfo(ids: [song.id], level: quality.level)
         var info = infos?[song.id]
         if (info?.url == nil || info?.freeTrial == true), quality != .standard {
@@ -921,9 +905,7 @@ final class PlayerManager: NSObject, ObservableObject {
                 neteaseID: song.id,
                 songSource: .netease,
                 quality: thirdPartyQuality,
-                strict: strict,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                strict: strict
             )
         }
         return (urlString, resolved)
@@ -951,9 +933,7 @@ final class PlayerManager: NSObject, ObservableObject {
             qqMediaMid: song.qqMediaMid,
             quality: thirdPartyQuality,
             strict: strict,
-            excludedHosts: excludedHosts,
-            thirdPartyPlatform: song.thirdPartyPlatform,
-            thirdPartySongID: song.thirdPartySongID
+            excludedHosts: excludedHosts
         )
         return (nil, resolved)
     }
@@ -973,9 +953,7 @@ final class PlayerManager: NSObject, ObservableObject {
                 neteaseID: 0,
                 songSource: .kugou,
                 kugouID: kugouID,
-                quality: thirdPartyQuality,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                quality: thirdPartyQuality
             )
             if let resolved {
                 return resolved
@@ -995,9 +973,7 @@ final class PlayerManager: NSObject, ObservableObject {
                 neteaseID: matched.id,
                 songSource: .netease,
                 quality: thirdPartyQuality,
-                strict: strict,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                strict: strict
             )
             return resolved
         }
@@ -1596,6 +1572,8 @@ final class PlayerManager: NSObject, ObservableObject {
             candidates = (try? await AdditionalCatalogSearchAPI.searchKuwo(keyword: keyword, limit: 12)) ?? []
         case .migu:
             candidates = (try? await AdditionalCatalogSearchAPI.searchMigu(keyword: keyword, limit: 12)) ?? []
+        case .qishui:
+            candidates = (try? await QishuiService.searchSongs(keyword: keyword, limit: 12)) ?? []
         }
         return bestMatchingSong(for: sourceSong, in: candidates)
     }
@@ -1646,6 +1624,7 @@ final class PlayerManager: NSObject, ObservableObject {
         case .kugou: return "酷狗音乐"
         case .kuwo: return "酷我音乐"
         case .migu: return "咪咕音乐"
+        case .qishui: return "汽水音乐"
         }
     }
 
@@ -1730,9 +1709,7 @@ final class PlayerManager: NSObject, ObservableObject {
                 songSource: .netease,
                 quality: quality,
                 strict: strict,
-                excludedHosts: excludedHosts,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                excludedHosts: excludedHosts
             )
         case .qq:
             return await qqFallback(
@@ -1753,11 +1730,9 @@ final class PlayerManager: NSObject, ObservableObject {
                 songSource: .kugou,
                 kugouID: kugouID,
                 quality: quality,
-                excludedHosts: excludedHosts,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                excludedHosts: excludedHosts
             )
-        case .kuwo, .migu:
+        case .kuwo, .migu, .qishui:
             return await UnblockService.resolve(
                 name: song.name,
                 artists: song.artists,
@@ -1765,9 +1740,7 @@ final class PlayerManager: NSObject, ObservableObject {
                 songSource: song.source,
                 quality: quality,
                 strict: strict,
-                excludedHosts: excludedHosts,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                excludedHosts: excludedHosts
             )
         }
     }
@@ -1953,7 +1926,7 @@ final class PlayerManager: NSObject, ObservableObject {
                 return false
             }
             return user.vipBadge != nil
-        case .kuwo, .migu:
+        case .kuwo, .migu, .qishui:
             return false
         }
     }

@@ -119,9 +119,7 @@ final class SongDownloader {
                 neteaseID: song.id,
                 songSource: .netease,
                 quality: quality.thirdPartyQuality,
-                strict: false,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                strict: false
             ) {
                 return SonicoveDownloadSource(url: resolved.url, quality: quality, sourceName: resolved.source)
             }
@@ -140,9 +138,7 @@ final class SongDownloader {
                 qqMid: song.qqMid,
                 qqMediaMid: song.qqMediaMid,
                 quality: quality.thirdPartyQuality,
-                strict: false,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                strict: false
             ) {
                 return SonicoveDownloadSource(url: resolved.url, quality: quality, sourceName: resolved.source)
             }
@@ -160,24 +156,20 @@ final class SongDownloader {
                 songSource: .kugou,
                 kugouID: song.kugouHash,
                 quality: quality.thirdPartyQuality,
-                strict: false,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                strict: false
             ) {
                 return SonicoveDownloadSource(url: resolved.url, quality: quality, sourceName: resolved.source)
             }
             return nil
 
-        case .kuwo, .migu:
+        case .kuwo, .migu, .qishui:
             if let resolved = await UnblockService.resolve(
                 name: song.name,
                 artists: song.artists,
                 neteaseID: song.id,
                 songSource: song.source,
                 quality: quality.thirdPartyQuality,
-                strict: false,
-                thirdPartyPlatform: song.thirdPartyPlatform,
-                thirdPartySongID: song.thirdPartySongID
+                strict: false
             ) {
                 return SonicoveDownloadSource(url: resolved.url, quality: quality, sourceName: resolved.source)
             }

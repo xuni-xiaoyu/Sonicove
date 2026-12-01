@@ -122,8 +122,6 @@ private enum SearchCatalogProvider: String, CaseIterable, Identifiable, Hashable
     case kugou = "酷狗音乐"
     case kuwo = "酷我音乐"
     case migu = "咪咕音乐"
-    /// 汽水音乐：没有公开目录接口，只有单曲搜索，因此单独一个 tab
-    case qishui = "汽水音乐"
 
     var id: String { rawValue }
 
@@ -135,7 +133,6 @@ private enum SearchCatalogProvider: String, CaseIterable, Identifiable, Hashable
         case .kugou: return "Kugou Music"
         case .kuwo: return "Kuwo Music"
         case .migu: return "Migu Music"
-        case .qishui: return "Qishui Music"
         }
     }
 
@@ -147,8 +144,6 @@ private enum SearchCatalogProvider: String, CaseIterable, Identifiable, Hashable
         case .kugou: return .kugou
         case .kuwo: return .kuwo
         case .migu: return .migu
-        // 汽水没有 SongSource 枚举，靠 Song 的 thirdPartyPlatform 标识
-        case .qishui: return nil
         }
     }
 
@@ -1201,11 +1196,9 @@ struct SearchView: View {
                             return (try? await QQMusicAPI.shared.hotKeys()) ?? []
                         case .kugou:
                             return await KugouMusicAPI.shared.hotWords()
-                        case .kuwo, .migu:
+                        case .kuwo, .migu, .qishui:
                             guard let source = candidate.songSource else { return [] }
                             return (try? await AdditionalCatalogSearchAPI.hotKeywords(for: source)) ?? []
-                        case .qishui:
-                            return []
                         case .aggregate:
                             return []
                         }
@@ -1228,8 +1221,6 @@ struct SearchView: View {
             hotWords = await KugouMusicAPI.shared.hotWords()
         } else if (provider == .kuwo || provider == .migu), let source = provider.songSource {
             hotWords = (try? await AdditionalCatalogSearchAPI.hotKeywords(for: source)) ?? []
-        } else if provider == .qishui {
-            hotWords = QishuiAPI.hotKeywords
         } else if let words = try? await NetEaseAPI.shared.hotSearch() {
             hotWords = words
         }
@@ -1565,8 +1556,6 @@ struct SearchView: View {
             return (try? await QQMusicAPI.shared.searchSongs(keyword: keyword, limit: limit)) ?? []
         case .kugou:
             return (try? await KugouMusicAPI.shared.searchSongs(keyword: keyword, limit: limit)) ?? []
-        case .qishui:
-            return await QishuiAPI.shared.search(keyword: keyword, limit: limit)
         }
     }
 
@@ -1596,9 +1585,6 @@ struct SearchView: View {
             return (try? await AdditionalCatalogSearchAPI.searchKuwoArtists(keyword: keyword, limit: limit)) ?? []
         case .migu:
             return (try? await AdditionalCatalogSearchAPI.searchMiguArtists(keyword: keyword, limit: limit)) ?? []
-        case .qishui:
-            // 汽水只有单曲搜索
-            return []
         }
     }
 
@@ -1628,8 +1614,6 @@ struct SearchView: View {
             return (try? await AdditionalCatalogSearchAPI.searchKuwoAlbums(keyword: keyword, limit: limit)) ?? []
         case .migu:
             return (try? await AdditionalCatalogSearchAPI.searchMiguAlbums(keyword: keyword, limit: limit)) ?? []
-        case .qishui:
-            return []
         }
     }
 
@@ -1666,8 +1650,6 @@ struct SearchView: View {
             return try await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: keyword, limit: limit)
         case .migu:
             return try await AdditionalCatalogSearchAPI.searchMiguPlaylists(keyword: keyword, limit: limit)
-        case .qishui:
-            return []
         }
     }
 
@@ -1678,6 +1660,7 @@ struct SearchView: View {
         case .kugou: return "酷狗音乐"
         case .kuwo: return "酷我音乐"
         case .migu: return "咪咕音乐"
+        case .qishui: return "汽水音乐"
         }
     }
 
@@ -1732,6 +1715,7 @@ private struct SonicoveSearchSongRow: View {
         case .kugou: return "酷狗"
         case .kuwo: return "酷我"
         case .migu: return "咪咕"
+        case .qishui: return "汽水"
         }
     }
 
@@ -2256,6 +2240,14 @@ struct AlbumDetailView: View {
                     queries: [albumSearchQuery, album.name],
                     search: { query in
                         (try? await AdditionalCatalogSearchAPI.searchMigu(keyword: query, limit: 100)) ?? []
+                    }
+                )
+            case .qishui:
+                // 汽水没有单独的专辑曲目接口，按专辑名 + 艺人回退搜索。
+                result = await searchFallbackSongs(
+                    queries: [albumSearchQuery, album.name],
+                    search: { query in
+                        (try? await QishuiService.searchSongs(keyword: query, limit: 100)) ?? []
                     }
                 )
             }

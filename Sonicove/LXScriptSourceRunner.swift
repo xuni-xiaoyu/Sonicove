@@ -849,9 +849,7 @@ final class LXScriptSourceRunner {
         name: String,
         artists: String,
         quality: String,
-        excludedHosts: Set<String>,
-        platformOverride: String? = nil,
-        songIDOverride: String? = nil
+        excludedHosts: Set<String>
     ) async -> UnblockService.Resolved? {
         await withCheckedContinuation { continuation in
             runtimeQueue.async {
@@ -866,9 +864,7 @@ final class LXScriptSourceRunner {
                     name: name,
                     artists: artists,
                     quality: quality,
-                    excludedHosts: excludedHosts,
-                    platformOverride: platformOverride,
-                    songIDOverride: songIDOverride
+                    excludedHosts: excludedHosts
                 ))
             }
         }
@@ -885,36 +881,23 @@ final class LXScriptSourceRunner {
         name: String,
         artists: String,
         quality: String,
-        excludedHosts: Set<String>,
-        platformOverride: String? = nil,
-        songIDOverride: String? = nil
+        excludedHosts: Set<String>
     ) -> UnblockService.Resolved? {
         let runtime = runtime(for: source, script: script)
-        let platformCode = platformOverride ?? providerCode(for: songSource)
-        let effectiveID = (songIDOverride?.isEmpty == false) ? songIDOverride! : songID
-        var musicInfo = musicInfoPayload(
-            songSource: songSource,
-            songID: songID,
-            qqMid: qqMid,
-            qqMediaMid: qqMediaMid,
-            kugouID: kugouID,
-            name: name,
-            artists: artists
-        )
-        musicInfo["source"] = platformCode
-        if platformCode != providerCode(for: songSource) {
-            // 第三方平台（如汽水）用自己的曲目 id，脚本按 hash/id/songId 顺序取值
-            for key in ["id", "songId", "musicId", "musicrid", "rid", "hash", "songmid", "mediaId", "copyrightId", "contentId"] {
-                musicInfo[key] = effectiveID
-            }
-            musicInfo["meta"] = [platformCode: ["id": effectiveID]]
-        }
         let payload: [String: Any] = [
             "action": "musicUrl",
-            "source": platformCode,
+            "source": providerCode(for: songSource),
             "info": [
                 "type": quality,
-                "musicInfo": musicInfo
+                "musicInfo": musicInfoPayload(
+                    songSource: songSource,
+                    songID: songID,
+                    qqMid: qqMid,
+                    qqMediaMid: qqMediaMid,
+                    kugouID: kugouID,
+                    name: name,
+                    artists: artists
+                )
             ]
         ]
         guard let raw = runtime?.invokeRequest(payload: payload) else { return nil }
@@ -928,49 +911,6 @@ final class LXScriptSourceRunner {
             source: source.name,
             quality: ThirdPartyAudioQuality(sourceValue: quality) ?? .kb320
         )
-    }
-
-    /// 调用脚本的 search 能力（LX User API 的 action=search）。
-    /// 汽水音乐等没有公开接口的平台，靠这个拿搜索结果。
-    func search(
-        source: ThirdPartySource,
-        script: String,
-        platform: String,
-        keyword: String,
-        limit: Int = 20
-    ) async -> [[String: Any]] {
-        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-        return await withCheckedContinuation { (continuation: CheckedContinuation<[[String: Any]], Never>) in
-            runtimeQueue.async {
-                guard let runtime = self.runtime(for: source, script: script) else {
-                    continuation.resume(returning: [])
-                    return
-                }
-                let payload: [String: Any] = [
-                    "action": "search",
-                    "source": platform,
-                    "info": [
-                        "keyword": trimmed,
-                        "limit": limit,
-                        "type": "music"
-                    ]
-                ]
-                guard let raw = runtime.invokeRequest(payload: payload, timeout: 20) else {
-                    continuation.resume(returning: [])
-                    return
-                }
-                var rows: [[String: Any]] = []
-                if let array = raw as? [[String: Any]] {
-                    rows = array
-                } else if let array = raw as? NSArray {
-                    rows = array.compactMap { $0 as? [String: Any] }
-                } else if let array = raw as? [Any] {
-                    rows = array.compactMap { $0 as? [String: Any] }
-                }
-                continuation.resume(returning: rows)
-            }
-        }
     }
 
     private func runtime(for source: ThirdPartySource, script: String) -> SonicoveLXScriptRuntime? {
@@ -1037,6 +977,7 @@ final class LXScriptSourceRunner {
         case .kugou: return "kg"
         case .kuwo: return "kw"
         case .migu: return "mg"
+        case .qishui: return "qs"
         }
     }
 

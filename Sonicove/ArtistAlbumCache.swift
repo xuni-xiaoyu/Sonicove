@@ -190,6 +190,9 @@ final class ArtistAlbumCache {
                 limit: maxAlbums
             )) ?? []
             return (filterByArtist(albums, artist.name), artist.id)
+        case .qishui:
+            let albums = (try? await QishuiService.searchAlbums(keyword: artist.name, limit: maxAlbums)) ?? []
+            return (filterByArtist(albums, artist.name), artist.id)
         }
     }
 

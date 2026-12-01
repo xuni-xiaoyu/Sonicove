@@ -22,7 +22,6 @@ struct ThirdPartySourceManagerSheet: View {
             ScrollView {
                 LazyVStack(spacing: 14) {
                     headerCard
-                    presetCard
                     importCard
                     sourceListCard
                 }
@@ -276,126 +275,6 @@ struct ThirdPartySourceManagerSheet: View {
             SonicoveGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .sonicoveCardShadow(radius: 8, y: 3)
-    }
-
-    /// 预置音源：一键从剪贴板导入（汽水音乐等）
-    private var presetCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(sonicoveLocalized("预置音源", "Preset sources"))
-                .font(SonicoveFont.appFont(15, .semibold))
-                .foregroundStyle(Color.sonicoveLabel)
-
-            ForEach(ThirdPartySourcePreset.all) { preset in
-                Button {
-                    Task { await importPreset(preset) }
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: preset.icon)
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(Color.sonicoveAmber)
-                            .frame(width: 30, height: 30)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(preset.name)
-                                .font(SonicoveFont.appFont(15, .semibold))
-                                .foregroundStyle(Color.sonicoveLabel)
-                            Text(preset.subtitle)
-                                .font(SonicoveFont.appFont(11))
-                                .foregroundStyle(Color.sonicoveComment)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 8)
-                        Text(sonicoveLocalized("导入", "Import"))
-                            .font(SonicoveFont.appFont(13, .semibold))
-                            .foregroundStyle(Color.sonicoveAmber)
-                    }
-                    .padding(14)
-                    .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                .buttonStyle(GlassPressButtonStyle(scale: 0.98))
-            }
-
-            if let importStatus {
-                Text(importStatus)
-                    .font(SonicoveFont.appFont(11))
-                    .foregroundStyle(Color.sonicoveComment)
-            }
-        }
-    }
-
-    /// 一键导入预置音源：优先剪贴板里的 LX 源地址
-    @MainActor
-    private func importPreset(_ preset: ThirdPartySourcePreset) async {
-        SonicoveHaptics.tap()
-
-        // 内置脚本：不需要剪贴板，点一下直接装进音源列表并启用
-        if preset.hasBuiltinScript {
-            guard var source = preset.makeBuiltinSource() else {
-                importStatus = sonicoveLocalized(
-                    "内置脚本读取失败，重装 App 后再试",
-                    "Built-in script unavailable"
-                )
-                return
-            }
-            source.id = ThirdPartySourcePreset.feidaoBuiltinID
-            source.enabled = true
-            importStatus = sonicoveLocalized("正在安装内置音源…", "Installing built-in source…")
-            store.upsert(source)
-            importStatus = sonicoveLocalized(
-                "已启用：\(source.name)（\(preset.platforms)）",
-                "Enabled: \(source.name)"
-            )
-            SonicoveHaptics.success()
-            return
-        }
-
-        let clipboard = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-        if let url = URL(string: clipboard), let scheme = url.scheme?.lowercased(),
-           scheme == "http" || scheme == "https" {
-            importStatus = sonicoveLocalized("正在从链接导入 \(preset.name)…", "Importing \(preset.name)…")
-            do {
-                let sources = try await ThirdPartySourceImportParser.fetch(url: url)
-                try await finishImport(named: preset.preferredName, sources: sources)
-            } catch {
-                importStatus = nil
-                await showImportError(message: error.localizedDescription)
-            }
-            return
-        }
-
-        if !clipboard.isEmpty, clipboard.hasPrefix("{") || clipboard.hasPrefix("[") {
-            importStatus = sonicoveLocalized("正在从剪贴板导入 \(preset.name)…", "Importing \(preset.name)…")
-            do {
-                let sources = try ThirdPartySourceImportParser.parse(text: clipboard, fallbackName: preset.preferredName)
-                try await finishImport(named: preset.preferredName, sources: sources)
-            } catch {
-                importStatus = nil
-                await showImportError(message: error.localizedDescription)
-            }
-            return
-        }
-
-        // 剪贴板里没有可用内容：切到「链接」模式，让用户手动粘贴提示文字
-        importMode = .url
-        importURL = clipboard
-        importStatus = sonicoveLocalized(
-            "把 \(preset.name) 的 LX 源地址复制后，再点一次「导入」",
-            "Copy the \(preset.name) LX source URL, then tap Import again"
-        )
-    }
-
-    /// 导入时用预置名兜底，避免源文件里名字是一串随机字符
-    private func finishImport(named preferredName: String, sources: [ThirdPartySource]) async throws {
-        let renamed = sources.map { source -> ThirdPartySource in
-            var updated = source
-            if updated.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || updated.name.count <= 3 {
-                updated.name = preferredName
-            }
-            return updated
-        }
-        try await finishImport(renamed)
     }
 
     private func importCurrentInput() async {

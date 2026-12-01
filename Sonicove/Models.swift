@@ -117,6 +117,7 @@ enum ThirdPartyAudioQuality: String, CaseIterable, Identifiable, Sendable {
         case .kugou: return supported(providerCode: "kg")
         case .kuwo: return supported(providerCode: "kw")
         case .migu: return supported(providerCode: "mg")
+        case .qishui: return supported(providerCode: "qs")
         }
     }
 
@@ -150,6 +151,8 @@ enum SongSource: String, Codable, Sendable, CaseIterable {
     case kugou
     case kuwo
     case migu
+    /// 汽水音乐（原生接口，登录态由 QishuiAccountStore 管理）
+    case qishui
 
     /// 兼容旧版本地收藏：未知或已下线来源统一回退为网易云
     init(from decoder: Decoder) throws {
@@ -238,12 +241,10 @@ struct Song: Identifiable, Hashable, Codable {
     let miguCopyrightId: String?
     /// 咪咕搜索结果直接提供的歌词地址，优先于再次查询资源详情。
     let miguLyricURL: URL?
+    /// 汽水音乐的原始曲目 ID（source == .qishui 时用于取播放地址、歌词与收藏）
+    let qishuiTrackID: String?
     /// 付费/VIP 标记（网易云：0 免费、1 VIP、4 付费单曲；QQ：0 免费、非 0 付费）
     let fee: Int
-    /// 第三方音源平台代码（如汽水 "qs"）。非空时解析播放地址改用该平台，而不是 source 推导的平台。
-    let thirdPartyPlatform: String?
-    /// 第三方平台的原始曲目 id。汽水 item_id 可能超出 Int 范围，因此单独用字符串保存。
-    let thirdPartySongID: String?
 
     var formattedDuration: String {
         let total = max(0, Int(duration))
@@ -251,7 +252,6 @@ struct Song: Identifiable, Hashable, Codable {
     }
 
     var officialURL: URL? {
-        if thirdPartyPlatform != nil { return nil }
         switch source {
         case .netease:
             return URL(string: "https://music.163.com/#/song?id=\(id)")
@@ -267,20 +267,21 @@ struct Song: Identifiable, Hashable, Codable {
             return URL(string: "https://www.kuwo.cn/play_detail/\(id)")
         case .migu:
             return URL(string: "https://music.migu.cn/v3/music/song/\(id)")
+        case .qishui:
+            guard let track = qishuiTrackID, !track.isEmpty else { return nil }
+            return URL(string: "https://music.douyin.com/qishui/share/track?track_id=\(track)")
         }
     }
 
     /// 跨平台唯一标识（避免网易云与 QQ 音乐歌曲 id 撞车）
     var identityKey: String {
-        if let platform = thirdPartyPlatform, let raw = thirdPartySongID, !raw.isEmpty {
-            return "\(platform)-\(raw)"
-        }
         switch source {
         case .qq: return "qq-\(id)"
         case .kugou: return "kugou-\(id)"
         case .kuwo: return "kuwo-\(id)"
         case .migu: return "migu-\(id)"
         case .netease: return "netease-\(id)"
+        case .qishui: return "qishui-\(qishuiTrackID ?? String(id))"
         }
     }
 
@@ -295,12 +296,14 @@ struct Song: Identifiable, Hashable, Codable {
             return fee != 0
         case .kugou:
             return fee != 0
-        case .kuwo, .migu:
+        case .kuwo, .migu, .qishui:
+            return fee != 0
+        case .qishui:
             return fee != 0
         }
     }
 
-    init(id: Int, name: String, artists: String, album: String, coverURL: URL?, duration: TimeInterval, source: SongSource = .netease, qqMid: String? = nil, qqMediaMid: String? = nil, kugouHash: String? = nil, kugouAlbumAudioId: String? = nil, kugouAlbumId: String? = nil, kugouQualityHashes: [String: String]? = nil, miguCopyrightId: String? = nil, miguLyricURL: URL? = nil, fee: Int = 0, thirdPartyPlatform: String? = nil, thirdPartySongID: String? = nil) {
+    init(id: Int, name: String, artists: String, album: String, coverURL: URL?, duration: TimeInterval, source: SongSource = .netease, qqMid: String? = nil, qqMediaMid: String? = nil, kugouHash: String? = nil, kugouAlbumAudioId: String? = nil, kugouAlbumId: String? = nil, kugouQualityHashes: [String: String]? = nil, miguCopyrightId: String? = nil, miguLyricURL: URL? = nil, qishuiTrackID: String? = nil, fee: Int = 0) {
         self.id = id
         self.name = name
         self.artists = artists
@@ -316,9 +319,8 @@ struct Song: Identifiable, Hashable, Codable {
         self.kugouQualityHashes = kugouQualityHashes
         self.miguCopyrightId = miguCopyrightId
         self.miguLyricURL = miguLyricURL
+        self.qishuiTrackID = qishuiTrackID
         self.fee = fee
-        self.thirdPartyPlatform = thirdPartyPlatform
-        self.thirdPartySongID = thirdPartySongID
     }
 
     init?(json: [String: Any]) {
@@ -350,12 +352,11 @@ struct Song: Identifiable, Hashable, Codable {
         kugouQualityHashes = nil
         miguCopyrightId = nil
         miguLyricURL = nil
+        qishuiTrackID = nil
         fee = json["fee"] as? Int ?? 0
-        thirdPartyPlatform = nil
-        thirdPartySongID = nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, artists, album, coverURL, duration, source, qqMid, qqMediaMid, kugouHash, kugouAlbumAudioId, kugouAlbumId, kugouQualityHashes, miguCopyrightId, miguLyricURL, fee, thirdPartyPlatform, thirdPartySongID }
+    private enum CodingKeys: String, CodingKey { case id, name, artists, album, coverURL, duration, source, qqMid, qqMediaMid, kugouHash, kugouAlbumAudioId, kugouAlbumId, kugouQualityHashes, miguCopyrightId, miguLyricURL, qishuiTrackID, fee }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -374,9 +375,8 @@ struct Song: Identifiable, Hashable, Codable {
         kugouQualityHashes = try c.decodeIfPresent([String: String].self, forKey: .kugouQualityHashes)
         miguCopyrightId = try c.decodeIfPresent(String.self, forKey: .miguCopyrightId)
         miguLyricURL = try c.decodeIfPresent(URL.self, forKey: .miguLyricURL)
+        qishuiTrackID = try c.decodeIfPresent(String.self, forKey: .qishuiTrackID)
         fee = try c.decodeIfPresent(Int.self, forKey: .fee) ?? 0
-        thirdPartyPlatform = try c.decodeIfPresent(String.self, forKey: .thirdPartyPlatform)
-        thirdPartySongID = try c.decodeIfPresent(String.self, forKey: .thirdPartySongID)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -396,9 +396,8 @@ struct Song: Identifiable, Hashable, Codable {
         try c.encodeIfPresent(kugouQualityHashes, forKey: .kugouQualityHashes)
         try c.encodeIfPresent(miguCopyrightId, forKey: .miguCopyrightId)
         try c.encodeIfPresent(miguLyricURL, forKey: .miguLyricURL)
+        try c.encodeIfPresent(qishuiTrackID, forKey: .qishuiTrackID)
         try c.encode(fee, forKey: .fee)
-        try c.encodeIfPresent(thirdPartyPlatform, forKey: .thirdPartyPlatform)
-        try c.encodeIfPresent(thirdPartySongID, forKey: .thirdPartySongID)
     }
 }
 
@@ -436,8 +435,10 @@ struct Playlist: Identifiable, Hashable, Codable {
     let kugouGlobalCollectionID: String?
     /// 歌单来源（网易云 / QQ音乐），非网易云歌单用对应接口加载
     let source: SongSource
+    /// 汽水音乐的原始歌单 ID（source == .qishui 时用于拉取歌单歌曲）
+    let qishuiPlaylistID: String?
 
-    init(id: Int, name: String, coverURL: URL?, trackCount: Int = 0, playCount: Int = 0, creatorName: String = "", creatorAvatarURL: URL? = nil, playlistDescription: String = "", source: SongSource = .netease, kugouGlobalCollectionID: String? = nil) {
+    init(id: Int, name: String, coverURL: URL?, trackCount: Int = 0, playCount: Int = 0, creatorName: String = "", creatorAvatarURL: URL? = nil, playlistDescription: String = "", source: SongSource = .netease, kugouGlobalCollectionID: String? = nil, qishuiPlaylistID: String? = nil) {
         self.id = id
         self.name = name
         self.coverURL = coverURL
@@ -449,6 +450,7 @@ struct Playlist: Identifiable, Hashable, Codable {
         self.specialType = 0
         self.kugouGlobalCollectionID = kugouGlobalCollectionID
         self.source = source
+        self.qishuiPlaylistID = qishuiPlaylistID
     }
 
     init?(json: [String: Any]) {
@@ -466,6 +468,7 @@ struct Playlist: Identifiable, Hashable, Codable {
         playlistDescription = json["description"] as? String ?? json["desc"] as? String ?? ""
         specialType = json["specialType"] as? Int ?? 0
         kugouGlobalCollectionID = nil
+        qishuiPlaylistID = nil
         source = .netease
     }
 
@@ -484,6 +487,7 @@ struct Playlist: Identifiable, Hashable, Codable {
         playlistDescription = json["description"] as? String ?? ""
         specialType = json["specialType"] as? Int ?? 0
         kugouGlobalCollectionID = nil
+        qishuiPlaylistID = nil
         source = .netease
     }
 

@@ -18,12 +18,15 @@ targets:
       - Sonicove/en.lproj
       - Sonicove/zh-Hans.lproj
       - Sonicove/Resources/XProfile.html
-      - Sonicove/Resources/feidao.js
+      # 汽水登录用的官方 WebKit 组件（React 运行时，登录时从官方 CDN 加载签名脚本）
+      - path: Sonicove/Qishui/Assets
+        type: folder
+        name: QishuiAssets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sonicove.app
-        MARKETING_VERSION: "1.7.54"
-        CURRENT_PROJECT_VERSION: "60"
+        MARKETING_VERSION: "1.7.49"
+        CURRENT_PROJECT_VERSION: "55"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: Sonicove/Sonicove-Bridging-Header.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

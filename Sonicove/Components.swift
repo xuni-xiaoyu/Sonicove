@@ -1685,6 +1685,7 @@ struct SonicovePlatformBadge: View {
     var iconSize: CGFloat = 38
     /// true 时用玻璃圆底（主页 / 歌单页顶部），false 时不加底
     var showsGlass: Bool = true
+
     var body: some View {
         ZStack {
             if let imageName = provider.brandImageName {

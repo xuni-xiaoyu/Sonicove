@@ -181,7 +181,7 @@ struct CommentsSheet: View {
             return selectedSection == .hot ? qqHotComments : qqLatestComments
         case .kugou:
             return selectedSection == .hot ? kugouHotComments : kugouLatestComments
-        case .kuwo, .migu:
+        case .kuwo, .migu, .qishui:
             return []
         }
     }
@@ -194,7 +194,7 @@ struct CommentsSheet: View {
             return qqTotal <= 0 || qqLatestComments.count < qqTotal
         case .kugou:
             return kugouTotal <= 0 || kugouLatestComments.count < kugouTotal
-        case .kuwo, .migu:
+        case .kuwo, .migu, .qishui:
             return false
         }
     }
@@ -208,7 +208,7 @@ struct CommentsSheet: View {
         case .kugou:
             kugouPageNum += 1
             await load(reset: false)
-        case .kuwo, .migu:
+        case .kuwo, .migu, .qishui:
             return
         }
     }

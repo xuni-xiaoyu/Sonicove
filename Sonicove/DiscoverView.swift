@@ -30,6 +30,8 @@ struct DiscoverView: View {
     @State private var legacyRoute: DiscoverRoute?
     @State private var recommendationActionLoading: String?
     @State private var showHomePlatformMenu = false
+    /// 汽水音乐推荐页（独立于 SearchProvider 平台体系，走自己的账号与接口）
+    @State private var showQishuiPage = false
     @State private var showProfile = false
     @State private var showSectionSort = false
     /// 主页「推荐歌曲」的批量下载面板
@@ -206,6 +208,13 @@ struct DiscoverView: View {
                 // 推荐页下拉刷新：重新拉取当前平台主页内容
                 await load(force: true)
             }
+            .fullScreenCover(isPresented: $showQishuiPage) {
+                NavigationStack {
+                    QishuiDiscoverView(onSwitchPlatform: { showQishuiPage = false })
+                }
+                .environmentObject(player)
+                .environmentObject(theme)
+            }
             .overlay(alignment: .topLeading) {
                 if showHomePlatformMenu {
                     ZStack(alignment: .topLeading) {
@@ -213,15 +222,39 @@ struct DiscoverView: View {
                         Color.black.opacity(0.001)
                             .ignoresSafeArea()
                             .onTapGesture { closeHomePlatformMenu() }
-                        SonicovePlatformMenu(
-                            providers: homeProviders,
-                            current: source,
-                            onSelect: { provider in
-                                guard provider != source else { return }
-                                homeSourceRaw = provider.rawValue
-                            },
-                            onDismiss: { closeHomePlatformMenu() }
-                        )
+                        VStack(alignment: .leading, spacing: 8) {
+                            SonicovePlatformMenu(
+                                providers: homeProviders,
+                                current: source,
+                                onSelect: { provider in
+                                    guard provider != source else { return }
+                                    homeSourceRaw = provider.rawValue
+                                },
+                                onDismiss: { closeHomePlatformMenu() }
+                            )
+                            // 汽水音乐入口：独立的账号体系与推荐接口，不并入平台枚举。
+                            Button {
+                                closeHomePlatformMenu()
+                                showQishuiPage = true
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Image(systemName: "drop.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(Color.sonicoveAmber)
+                                    Text(sonicoveLocalized("汽水音乐", "Qishui Music"))
+                                        .font(SonicoveFont.appFont(13.5, .medium))
+                                        .foregroundStyle(Color.sonicoveLabel)
+                                    Spacer(minLength: 8)
+                                    Text(sonicoveLocalized("推荐", "For You"))
+                                        .font(SonicoveFont.appFont(11))
+                                        .foregroundStyle(Color.sonicoveComment)
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(width: 210, height: 42)
+                                .background { SonicoveGlass(shape: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
+                            }
+                            .buttonStyle(GlassPressButtonStyle(scale: 0.98))
+                        }
                         .padding(.leading, 16)
                         .padding(.top, 54)
                     }
@@ -800,7 +833,7 @@ struct DiscoverView: View {
         case .netease: return neteaseTopLists.count
         case .qq: return qqTopLists.count
         case .kugou: return kugouTopLists.count
-        case .kuwo, .migu: return 0
+        case .kuwo, .migu, .qishui: return 0
         }
     }
 
@@ -814,7 +847,7 @@ struct DiscoverView: View {
         case .netease: return !topLists.isEmpty
         case .qq: return !qqTopLists.isEmpty
         case .kugou: return !kugouTopLists.isEmpty
-        case .kuwo, .migu: return !chartPlaylists.isEmpty
+        case .kuwo, .migu, .qishui: return !chartPlaylists.isEmpty
         }
     }
 
@@ -1737,7 +1770,7 @@ struct DiscoverView: View {
         case .netease: return "推荐歌单暂时没有内容"
         case .qq: return "QQ音乐热门歌单暂未加载成功\n请稍后重试"
         case .kugou: return "歌单广场暂时没有内容"
-        case .kuwo, .migu: return "歌单暂时没有内容"
+        case .kuwo, .migu, .qishui: return "歌单暂时没有内容"
         }
     }
 
@@ -2238,7 +2271,7 @@ struct DiscoverView: View {
             snapshot.newAlbums = newAlbums
             snapshot.topArtists = topArtists
             snapshot.personalized = personalized
-        case .kuwo, .migu:
+        case .kuwo, .migu, .qishui:
             // 酷我 / 咪咕 没有聚合首页接口：用热门歌曲 + 热门歌单把首页填满。
             if source == .kuwo {
                 async let daily: [Song] = (try? await AdditionalCatalogSearchAPI.searchKuwo(

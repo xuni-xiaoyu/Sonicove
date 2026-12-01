@@ -547,6 +547,7 @@ struct PlaylistSquareView: View {
         case .kugou: return "酷狗"
         case .kuwo: return "酷我"
         case .migu: return "咪咕"
+        case .qishui: return "汽水"
         }
     }
 
@@ -649,7 +650,7 @@ struct PlaylistSquareView: View {
         case .netease: return sonicoveLocalized("推荐歌单暂时没有内容", "No NetEase playlists available")
         case .qq: return sonicoveLocalized("QQ音乐热门歌单暂时没有内容", "No QQ Music playlists available")
         case .kugou: return sonicoveLocalized("酷狗歌单广场暂时没有内容", "No Kugou playlists available")
-        case .kuwo, .migu: return sonicoveLocalized("歌单暂时没有内容", "No playlists available")
+        case .kuwo, .migu, .qishui: return sonicoveLocalized("歌单暂时没有内容", "No playlists available")
         }
     }
 
@@ -909,7 +910,7 @@ struct PlaylistSquareView: View {
                 loadedCategories = try await QQMusicAPI.shared.playlistCategories()
             case .kugou:
                 loadedCategories = try await KugouMusicAPI.shared.playlistCategories()
-            case .kuwo, .migu:
+            case .kuwo, .migu, .qishui:
                 // 附加平台没有官方分类接口，用固定关键词提供常用分类
                 let names = ["全部", "华语", "流行", "摇滚", "民谣", "电子", "古典", "英文"]
                 loadedCategories = names.map { name in
