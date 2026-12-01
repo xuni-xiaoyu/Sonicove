@@ -72,12 +72,12 @@ enum QishuiService {
     // MARK: 推荐
 
     static func recommendedPlaylists(limit: Int = 12) async throws -> [Playlist] {
-        let page = try await api.recommendedPlaylists(limit: limit)
-        return page.items.map(\.sonicovePlaylist)
+        try await api.recommendedPlaylists(limit: limit).map(\.sonicovePlaylist)
     }
 
     static func discoveryPlaylists(excluding: [UInt64] = []) async throws -> [Playlist] {
-        try await api.discoveryPlaylists(excluding: excluding).map(\.sonicovePlaylist)
+        let page = try await api.discoveryPlaylists(excluding: excluding)
+        return page.items.map(\.sonicovePlaylist)
     }
 
     static func charts() async throws -> [Playlist] {

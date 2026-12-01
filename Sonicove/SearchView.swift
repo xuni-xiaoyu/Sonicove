@@ -1566,6 +1566,8 @@ struct SearchView: View {
             return (try? await QQMusicAPI.shared.searchSongs(keyword: keyword, limit: limit)) ?? []
         case .kugou:
             return (try? await KugouMusicAPI.shared.searchSongs(keyword: keyword, limit: limit)) ?? []
+        case .qishui:
+            return (try? await QishuiService.searchSongs(keyword: keyword, limit: limit)) ?? []
         }
     }
 
@@ -1595,6 +1597,8 @@ struct SearchView: View {
             return (try? await AdditionalCatalogSearchAPI.searchKuwoArtists(keyword: keyword, limit: limit)) ?? []
         case .migu:
             return (try? await AdditionalCatalogSearchAPI.searchMiguArtists(keyword: keyword, limit: limit)) ?? []
+        case .qishui:
+            return (try? await QishuiService.searchArtists(keyword: keyword, limit: limit)) ?? []
         }
     }
 
@@ -1624,6 +1628,8 @@ struct SearchView: View {
             return (try? await AdditionalCatalogSearchAPI.searchKuwoAlbums(keyword: keyword, limit: limit)) ?? []
         case .migu:
             return (try? await AdditionalCatalogSearchAPI.searchMiguAlbums(keyword: keyword, limit: limit)) ?? []
+        case .qishui:
+            return (try? await QishuiService.searchAlbums(keyword: keyword, limit: limit)) ?? []
         }
     }
 
@@ -1660,6 +1666,8 @@ struct SearchView: View {
             return try await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: keyword, limit: limit)
         case .migu:
             return try await AdditionalCatalogSearchAPI.searchMiguPlaylists(keyword: keyword, limit: limit)
+        case .qishui:
+            return try await QishuiService.searchPlaylists(keyword: keyword, limit: limit)
         }
     }
 

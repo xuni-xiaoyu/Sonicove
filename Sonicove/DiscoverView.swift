@@ -1759,6 +1759,7 @@ struct DiscoverView: View {
         case .kugou: return "歌单广场"
         case .kuwo: return "酷我音乐歌单"
         case .migu: return "咪咕音乐歌单"
+        case .qishui: return "汽水音乐歌单"
         }
     }
 
@@ -1970,6 +1971,8 @@ struct DiscoverView: View {
                     results = (try? await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: keyword, limit: 30)) ?? []
                 case .migu:
                     results = (try? await AdditionalCatalogSearchAPI.searchMiguPlaylists(keyword: keyword, limit: 30)) ?? []
+                case .qishui:
+                    results = (try? await QishuiService.searchPlaylists(keyword: keyword, limit: 30)) ?? []
                 }
                 guard !Task.isCancelled else { return }
                 playlistSearchResults = results
@@ -1993,6 +1996,8 @@ struct DiscoverView: View {
             return sonicoveLocalized("搜索酷我音乐歌单", "Search Kuwo playlists")
         case .migu:
             return sonicoveLocalized("搜索咪咕音乐歌单", "Search Migu playlists")
+        case .qishui:
+            return sonicoveLocalized("搜索汽水音乐歌单", "Search Qishui playlists")
         }
     }
 
@@ -2214,6 +2219,8 @@ struct DiscoverView: View {
             songs = (try? await AdditionalCatalogSearchAPI.searchKuwo(keyword: keyword, limit: 30)) ?? []
         case .migu:
             songs = (try? await AdditionalCatalogSearchAPI.searchMigu(keyword: keyword, limit: 30)) ?? []
+        case .qishui:
+            songs = (try? await QishuiService.searchSongs(keyword: keyword, limit: 30)) ?? []
         }
         guard !songs.isEmpty, platform == source else { return }
         dailySongs = songs
@@ -2636,6 +2643,9 @@ struct DailySongsSheet: View {
             case .migu:
                 refreshed = try await AdditionalCatalogSearchAPI.searchMigu(
                     keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)
+            case .qishui:
+                refreshed = (try? await QishuiService.searchSongs(
+                    keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
             }
             guard !refreshed.isEmpty else { throw SonicoveDailyRecommendError.empty }
             displayedSongs = refreshed
@@ -3198,6 +3208,8 @@ private struct HomeUnifiedSearchSheet: View {
             return (try? await AdditionalCatalogSearchAPI.searchKuwo(keyword: keyword, limit: 30)) ?? []
         case .migu:
             return (try? await AdditionalCatalogSearchAPI.searchMigu(keyword: keyword, limit: 30)) ?? []
+        case .qishui:
+            return (try? await QishuiService.searchSongs(keyword: keyword, limit: 30)) ?? []
         }
     }
 

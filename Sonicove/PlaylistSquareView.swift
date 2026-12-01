@@ -731,6 +731,11 @@ struct PlaylistSquareView: View {
                     keyword: refreshKeyword(category: category, force: force) ?? (category.name == "全部" ? "热门" : category.name),
                     limit: 30
                 )
+            case .qishui:
+                loadedPlaylists = (try? await QishuiService.searchPlaylists(
+                    keyword: refreshKeyword(category: category, force: force) ?? (category.name == "全部" ? "热门" : category.name),
+                    limit: 30
+                )) ?? []
             }
             guard isCurrent(requestedID, source: requestedSource, categoryID: category.id) else { return }
             playlists = loadedPlaylists
@@ -883,6 +888,8 @@ struct PlaylistSquareView: View {
             loaded = (try? await AdditionalCatalogSearchAPI.searchKuwo(keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
         case .migu:
             loaded = (try? await AdditionalCatalogSearchAPI.searchMigu(keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
+        case .qishui:
+            loaded = (try? await QishuiService.searchSongs(keyword: sonicoveLocalized("热门歌曲", "Hot Songs"), limit: 30)) ?? []
         }
         guard requested == source else { return }
         // 网络失败或返回空时保留上一次的列表，避免刷新后 30 首消失
@@ -971,6 +978,8 @@ struct PlaylistSquareView: View {
                 results = (try? await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: keyword, limit: 30)) ?? []
             case .migu:
                 results = (try? await AdditionalCatalogSearchAPI.searchMiguPlaylists(keyword: keyword, limit: 30)) ?? []
+            case .qishui:
+                results = (try? await QishuiService.searchPlaylists(keyword: keyword, limit: 30)) ?? []
             }
             guard !Task.isCancelled, requestedSource == source else { return }
             searchResults = results

@@ -877,6 +877,8 @@ struct LocalSearchAddSheet: View {
                     songs = try await AdditionalCatalogSearchAPI.searchKuwo(keyword: trimmed, limit: 30)
                 case .migu:
                     songs = try await AdditionalCatalogSearchAPI.searchMigu(keyword: trimmed, limit: 30)
+                case .qishui:
+                    songs = try await QishuiService.searchSongs(keyword: trimmed, limit: 30)
                 }
                 guard !Task.isCancelled else { return }
                 results = songs

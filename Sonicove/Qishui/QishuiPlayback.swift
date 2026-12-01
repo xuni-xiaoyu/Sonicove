@@ -250,12 +250,9 @@ extension QishuiMusicAPI {
         let streams = try await playbackStreams(trackID: trackID)
         return Dictionary(grouping: streams, by: \.level).compactMap { level, streams -> AudioQualityOption? in
             guard let stream = streams.max(by: { ($0.bitrate ?? 0, $0.size) < ($1.bitrate ?? 0, $1.size) }) else { return nil }
-            guard unifiedNames else {
-                return .qishui(quality: level, bitrate: stream.bitrate, byteCount: stream.size, durationMS: stream.durationMS)
-            }
-            return .init(quality: level, title: AudioQualityOption.unifiedTitle(
-                quality: level, reportedBitrate: stream.bitrate.map(Double.init),
-                byteCount: Double(stream.size), durationSeconds: Double(stream.durationMS) / 1000))
+            // 汽水档位标题统一由 QishuiSupport 生成，unifiedNames 只为对齐其它平台的调用签名。
+            _ = unifiedNames
+            return .qishui(quality: level, bitrate: stream.bitrate, byteCount: stream.size, durationMS: stream.durationMS)
         }
     }
 

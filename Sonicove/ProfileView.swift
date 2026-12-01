@@ -83,6 +83,7 @@ struct ProfileView: View {
             case .kugou: return "Kugou Music"
             case .kuwo: return "Kuwo Music"
             case .migu: return "Migu Music"
+            case .qishui: return "Qishui Music"
             }
         }.joined(separator: " / ")
     }
@@ -1216,6 +1217,7 @@ struct AccountHubSheet: View {
             case .kugou: return "Kugou Music"
             case .kuwo: return "Kuwo Music"
             case .migu: return "Migu Music"
+            case .qishui: return "Qishui Music"
             }
         }.joined(separator: " / ")
     }
