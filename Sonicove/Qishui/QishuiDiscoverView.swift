@@ -16,7 +16,11 @@ struct QishuiDiscoverView: View {
     @EnvironmentObject private var theme: ThemeStore
     @ObservedObject private var account = QishuiAccountStore.shared
 
-    /// 让宿主（DiscoverView）能关掉这个页面并切回原平台。
+    /// true：作为首页「推荐」板块内嵌渲染（不再自带滚动容器与导航标题）。
+    var embedded: Bool = false
+    /// 宿主的强制刷新令牌；嵌入模式下递增即重新拉取。
+    var externalRefreshToken: Int = 0
+    /// 非嵌入模式下的关闭回调（保留给独立呈现场景）。
     var onSwitchPlatform: (() -> Void)? = nil
 
     @State private var scenes: [QishuiListeningScene] = []
@@ -32,40 +36,59 @@ struct QishuiDiscoverView: View {
     private let contentInset: CGFloat = 16
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
-                platformCapsule
-                listeningModes
-                if !chartSongs.isEmpty {
-                    chartSection
+        Group {
+            if embedded {
+                // 首页板块：外层 DiscoverView 已提供滚动视图、导航与平台胶囊
+                content
+            } else {
+                ScrollView {
+                    content
+                        .padding(.horizontal, contentInset)
+                        .padding(.top, 8)
                 }
-                if !charts.isEmpty {
-                    chartsSection
-                }
-                if !recommended.isEmpty {
-                    recommendedSection
-                }
-                if isLoading {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 80)
-                }
-                if let errorText {
-                    Text(errorText)
-                        .font(SonicoveFont.appFont(12))
-                        .foregroundStyle(Color.sonicoveComment)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Spacer(minLength: 40)
+                .background(GlassBackdrop())
+                .navigationTitle(sonicoveLocalized("推荐", "Recommend"))
+                .navigationBarTitleDisplayMode(.inline)
             }
-            .padding(.horizontal, contentInset)
-            .padding(.top, 8)
         }
-        .background(GlassBackdrop())
-        .navigationTitle(sonicoveLocalized("推荐", "Recommend"))
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: refreshToken) { await load() }
+        .task(id: loadKey) { await load() }
         .sheet(isPresented: $showLogin) {
             QishuiLoginSheet()
+        }
+    }
+
+    /// 内嵌时由宿主的刷新令牌驱动，独立呈现时用自己的刷新令牌。
+    private var loadKey: String {
+        embedded ? "embed-\(externalRefreshToken)" : "solo-\(refreshToken.uuidString)"
+    }
+
+    private var content: some View {
+        LazyVStack(alignment: .leading, spacing: 22) {
+            if embedded {
+                accountRow
+            } else {
+                platformCapsule
+            }
+            listeningModes
+            if !chartSongs.isEmpty {
+                chartSection
+            }
+            if !charts.isEmpty {
+                chartsSection
+            }
+            if !recommended.isEmpty {
+                recommendedSection
+            }
+            if isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 80)
+            }
+            if let errorText {
+                Text(errorText)
+                    .font(SonicoveFont.appFont(12))
+                    .foregroundStyle(Color.sonicoveComment)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
@@ -97,6 +120,19 @@ struct QishuiDiscoverView: View {
 
             Spacer(minLength: 8)
 
+            accountButton
+        }
+    }
+
+    /// 内嵌到首页时只保留账号入口（平台胶囊由首页头部提供）。
+    private var accountRow: some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            accountButton
+        }
+    }
+
+    private var accountButton: some View {
             Button {
                 if account.isLoggedIn {
                     Task { await account.refreshProfile() }
@@ -119,7 +155,6 @@ struct QishuiDiscoverView: View {
                 .background { SonicoveSurface(shape: Capsule()) }
             }
             .buttonStyle(.plain)
-        }
     }
 
     // MARK: - 听歌模式
