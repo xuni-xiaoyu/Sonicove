@@ -691,7 +691,7 @@ struct PlayerView: View {
                     .id("landscape-\(layoutRenderingStyle.rawValue)-\(rootGeometry.size.width > rootGeometry.size.height)")
             } else if coverPlayerStyle == .appleMusic {
                 ZStack {
-                    ReferencePlaybackView(
+                    CodaNowPlayingView(
                         song: song,
                         lyrics: lyrics,
                         showLyrics: $showLyrics,
@@ -714,6 +714,9 @@ struct PlayerView: View {
                         },
                         onArtist: {
                             openArtistHome()
+                        },
+                        onClose: {
+                            closePlayer()
                         }
                     )
 
@@ -4010,7 +4013,7 @@ struct PlayerView: View {
                 ) * 0.96
 
                 ZStack {
-                    ReferencePlaybackView(
+                    CodaNowPlayingView(
                         song: song,
                         lyrics: lyrics,
                         showLyrics: $layoutPreviewShowLyrics,
@@ -4033,7 +4036,8 @@ struct PlayerView: View {
                         },
                         onArtist: {
                             openArtistHome()
-                        }
+                        },
+                        onClose: {}
                     )
                     .frame(width: canvasSize.width, height: canvasSize.height)
                     .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
