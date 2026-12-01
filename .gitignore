@@ -1,0 +1,14 @@
+*.xcodeproj/
+build/
+.DS_Store
+version.txt
+build.txt
+release_body.md
+*.ipa
+ci-builds/
+work/
+_*.swift
+_*.py
+_*.ps1
+_*.js
+_*.txt

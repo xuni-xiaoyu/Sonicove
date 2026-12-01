@@ -1,0 +1,73 @@
+name: Sonicove
+
+options:
+  deploymentTarget:
+    iOS: "15.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+
+targets:
+  Sonicove:
+    type: application
+    platform: iOS
+    sources:
+      - Sonicove
+    resources:
+      - Sonicove/en.lproj
+      - Sonicove/zh-Hans.lproj
+      - Sonicove/Resources/XProfile.html
+      # 汽水登录用的官方 WebKit 组件（React 运行时，登录时从官方 CDN 加载签名脚本）
+      - path: Sonicove/Qishui/Assets
+        type: folder
+        name: QishuiAssets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sonicove.app
+        MARKETING_VERSION: "1.7.49"
+        CURRENT_PROJECT_VERSION: "55"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_OBJC_BRIDGING_HEADER: Sonicove/Sonicove-Bridging-Header.h
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Sonicove/Sonicove.entitlements
+    info:
+      path: Sonicove/Info.plist
+      properties:
+        CFBundleDisplayName: Sonicove
+        LSRequiresIPhoneOS: true
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIBackgroundModes: [audio]
+        UILaunchScreen:
+          UIImageName: LaunchBackground
+          UIColorName: LaunchBackgroundColor
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiresFullScreen: false
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CADisableMinimumFrameDurationOnPhone: true
+        UISupportsCarPlay: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+schemes:
+  Sonicove:
+    build:
+      targets:
+        Sonicove: all
+    run:
+      config: Debug
+    archive:
+      config: Release
