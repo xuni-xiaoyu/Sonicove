@@ -45,6 +45,8 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
     /// 附加目录平台（无账号体系，仅搜索 / 播放 / 榜单）
     case kuwo = "酷我音乐"
     case migu = "咪咕音乐"
+    /// 汽水音乐（原生接口 + 扫码登录）
+    case qishui = "汽水音乐"
 
     var id: String { rawValue }
 
@@ -66,6 +68,9 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .migu: return LinearGradient(
             colors: [Color(red: 0.95, green: 0.25, blue: 0.45), Color(red: 0.62, green: 0.12, blue: 0.55)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .qishui: return LinearGradient(
+            colors: [Color(red: 0.35, green: 0.48, blue: 0.98), Color(red: 0.24, green: 0.16, blue: 0.86)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 
@@ -76,6 +81,7 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .kugou: return "music.note"
         case .kuwo: return "dot.radiowaves.left.and.right"
         case .migu: return "music.quarternote.3"
+        case .qishui: return "drop.fill"
         }
     }
 
@@ -86,6 +92,7 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .kugou: return "BrandKugou"
         case .kuwo: return "BrandKuwo"
         case .migu: return "BrandMigu"
+        case .qishui: return nil
         }
     }
 }
@@ -122,6 +129,7 @@ private enum SearchCatalogProvider: String, CaseIterable, Identifiable, Hashable
     case kugou = "酷狗音乐"
     case kuwo = "酷我音乐"
     case migu = "咪咕音乐"
+    case qishui = "汽水音乐"
 
     var id: String { rawValue }
 
@@ -133,6 +141,7 @@ private enum SearchCatalogProvider: String, CaseIterable, Identifiable, Hashable
         case .kugou: return "Kugou Music"
         case .kuwo: return "Kuwo Music"
         case .migu: return "Migu Music"
+        case .qishui: return "Qishui Music"
         }
     }
 
@@ -144,6 +153,7 @@ private enum SearchCatalogProvider: String, CaseIterable, Identifiable, Hashable
         case .kugou: return .kugou
         case .kuwo: return .kuwo
         case .migu: return .migu
+        case .qishui: return .qishui
         }
     }
 

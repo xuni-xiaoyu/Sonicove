@@ -209,7 +209,7 @@ struct DiscoverView: View {
                 await load(force: true)
             }
             .fullScreenCover(isPresented: $showQishuiPage) {
-                NavigationStack {
+                SonicoveNavigationStack {
                     QishuiDiscoverView(onSwitchPlatform: { showQishuiPage = false })
                 }
                 .environmentObject(player)

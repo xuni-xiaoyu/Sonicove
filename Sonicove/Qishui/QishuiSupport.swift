@@ -315,6 +315,25 @@ struct LyricResponse: Codable {
     var pureMusic: Bool? = nil
 }
 
+/// 最小 LRC 解析器：只用来判断一段文本是否含有效歌词行。
+/// 汽水模块只关心「有没有翻译歌词」，不参与主工程逐行时间轴渲染。
+enum LyricsParser {
+    /// 解析标准 LRC 时间标签，返回去掉标签后的歌词行（空行与非歌词行丢弃）。
+    static func parseLRC(_ text: String) -> [String] {
+        text.split(whereSeparator: { $0 == "\n" || $0 == "\r" }).compactMap { rawLine in
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix("["), let close = line.firstIndex(of: "]") else { return nil }
+            let stamp = line[line.index(after: line.startIndex)..<close]
+            let parts = stamp.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2,
+                  Double(parts[0]) != nil,
+                  Double(parts[1].replacingOccurrences(of: ".", with: "")) != nil else { return nil }
+            let content = line[line.index(after: close)...].trimmingCharacters(in: .whitespaces)
+            return content.isEmpty ? nil : String(content)
+        }
+    }
+}
+
 /// 取代 Coda 的 AlternativeLyricsAPI：汽水只需要构造响应和纯音乐占位，
 /// 多平台歌词优选不在移植范围内。
 enum QishuiLyricSupport {

@@ -248,7 +248,7 @@ extension QishuiMusicAPI {
     /// Qishui serves another platform's gray track).
     func playbackQualityOptions(trackID: String, unifiedNames: Bool = false) async throws -> [AudioQualityOption] {
         let streams = try await playbackStreams(trackID: trackID)
-        return Dictionary(grouping: streams, by: \.level).compactMap { level, streams in
+        return Dictionary(grouping: streams, by: \.level).compactMap { level, streams -> AudioQualityOption? in
             guard let stream = streams.max(by: { ($0.bitrate ?? 0, $0.size) < ($1.bitrate ?? 0, $1.size) }) else { return nil }
             guard unifiedNames else {
                 return .qishui(quality: level, bitrate: stream.bitrate, byteCount: stream.size, durationMS: stream.durationMS)

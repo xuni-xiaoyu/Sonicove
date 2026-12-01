@@ -72,7 +72,8 @@ enum QishuiService {
     // MARK: 推荐
 
     static func recommendedPlaylists(limit: Int = 12) async throws -> [Playlist] {
-        try await api.recommendedPlaylists(limit: limit).map(\.sonicovePlaylist)
+        let page = try await api.recommendedPlaylists(limit: limit)
+        return page.items.map(\.sonicovePlaylist)
     }
 
     static func discoveryPlaylists(excluding: [UInt64] = []) async throws -> [Playlist] {
@@ -140,7 +141,7 @@ enum QishuiService {
 
     static func lyric(trackID: String) async throws -> String {
         let response = try await api.lyric(trackID: trackID)
-        return response.lyric
+        return response.lrc?.lyric ?? ""
     }
 
     /// 取汽水播放地址。加密资源由 QishuiAudio 用 play_auth 本地解密后返回可播 URL。

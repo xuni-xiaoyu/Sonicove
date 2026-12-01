@@ -285,23 +285,6 @@ struct ProviderPlaylist: Identifiable, Hashable, Codable, Sendable {
 
 }
 
-/// QQ 峰尖榜总览项
-struct QQTopInfo: Identifiable, Hashable {
-    let id: Int
-    let name: String
-    let subTitle: String
-    let topSongNames: [String]
-    let coverURL: URL?
-}
-
-/// 酷狗官方排行榜总览项
-struct KugouTopInfo: Identifiable, Hashable {
-    let id: Int
-    let name: String
-    let updateFrequency: String
-    let coverURL: URL?
-}
-
 // MARK: - 歌曲评论
 
 struct ProviderSongComment: Identifiable, Hashable {
